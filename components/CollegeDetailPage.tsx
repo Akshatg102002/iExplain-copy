@@ -136,7 +136,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
 
         <CTAButtons />
 
-        {data.syllabus && (
+        {data.syllabus?.headers?.length > 0 && (
           <section>
             <h2 className="text-2xl font-bold mb-2">
               {coursetype} Syllabus at {collegeName}
@@ -222,7 +222,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
         )}
 
         {/* DURATION */}
-        {data.duration && (
+        {data.duration?.headers?.length > 0 && (
           <section>
             <h2 className="text-2xl font-bold mb-3">
               Duration of {coursetype} in {collegeName}

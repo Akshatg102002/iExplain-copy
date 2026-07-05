@@ -41,6 +41,7 @@ import {
   STUDY_ABROAD_DETAILED,
   MBBS_ABROAD_DETAILED,
   HERO_IMG_URL,
+  NOISE_BG_URL,
   PRIVACY_POLICY_CONTENT,
   TERMS_CONTENT
 } from './data.ts';
@@ -256,7 +257,7 @@ const ContactMapSection = () => {
           {/* LHS: Company Info */}
           <div className="lg:w-1/2 bg-brand-blue text-white p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden">
             {/* Background Pattern */}
-            <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20"></div>
+            <div className="absolute inset-0 opacity-20" style={{ backgroundImage: `url('${NOISE_BG_URL}')` }}></div>
             <div className="absolute top-0 right-0 w-64 h-64 bg-brand-gold rounded-full blur-[100px] opacity-20"></div>
 
             <div className="relative z-10">
@@ -487,7 +488,7 @@ const OfficeDetailPage = () => {
   return (
     <div className="animate-fade-in bg-gray-50 dark:bg-slate-900 pb-20">
       <div className="bg-brand-blue py-20 text-center relative overflow-hidden">
-        <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20"></div>
+        <div className="absolute inset-0 opacity-20" style={{ backgroundImage: `url('${NOISE_BG_URL}')` }}></div>
         <div className="relative z-10">
           <span className="inline-block px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-brand-gold text-[10px] font-black uppercase tracking-[0.2em] mb-4">
             Visit Us
@@ -663,6 +664,40 @@ const MBBSAbroadLandingPage = () => {
 };
 
 
+const toParagraphText = (value: any): string => {
+  if (!value) return '';
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.join('\n\n');
+  if (typeof value === 'object') {
+    if (typeof value.text === 'string') return value.text;
+    if (Array.isArray(value.features)) return value.features.join('\n\n');
+    if (typeof value.intro === 'string') return value.intro;
+  }
+  return '';
+};
+
+const toHeaderTable = (value: any): { headers: string[]; table: Record<string, string>[] } => {
+  if (!value) return { headers: [], table: [] };
+  if (Array.isArray(value.headers) && Array.isArray(value.table)) {
+    return { headers: value.headers, table: value.table };
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return { headers: [], table: [] };
+    if (typeof value[0] === 'string') {
+      return { headers: ['Details'], table: value.map((v: string) => ({ Details: v })) };
+    }
+    return { headers: Object.keys(value[0]), table: value };
+  }
+  return { headers: [], table: [] };
+};
+
+const toDocumentList = (value: any): { document: string; details: string }[] => {
+  if (!Array.isArray(value)) return [];
+  return value.map((item: any) =>
+    typeof item === 'string' ? { document: item, details: '' } : item
+  );
+};
+
 const normalizeCollegeDetailData = (raw: any, slug: string) => {
   if (!raw) return null;
 
@@ -728,16 +763,16 @@ const normalizeCollegeDetailData = (raw: any, slug: string) => {
           return acc;
         }, {})
       : (raw.eligibility || {}),
-    duration: raw.duration || { mbbs: 'Please contact counselor', internship: 'Please contact counselor' },
-    syllabus: raw.syllabus || [],
-    documents: raw.documents || [],
+    duration: toHeaderTable(raw.duration),
+    syllabus: toHeaderTable(raw.syllabus),
+    documents: toDocumentList(raw.documents),
     fees: normalizedFees,
     courses: raw.courses || [],
-    studentLife: raw.studentLife || [],
+    studentLife: toParagraphText(raw.studentLife),
     placements: raw.placements || [],
-    hostelFacilities: raw.hostelFacilities || { intro: '', features: [] },
+    hostelFacilities: toParagraphText(raw.hostelFacilities),
     careerOpportunities: raw.careerOpportunities || {},
-    recognition: raw.recognition || [],
+    recognition: toParagraphText(raw.recognition),
     gallery: raw.gallery || [],
     faqs: raw.faqs || [],
   };

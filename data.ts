@@ -4,6 +4,8 @@ export { STUDY_ABROAD_DETAILED } from './studyAbroad_Data.ts';
 
 export const LOGO_URL = "https://res.cloudinary.com/dcuuvw8zt/image/upload/v1774420049/iexplain_logo_xbdxmc.jpg";
 export const HERO_IMG_URL = "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&q=80&w=1200";
+// Self-contained noise texture (the previously used grainy-gradients.vercel.app/noise.svg endpoint 404s).
+export const NOISE_BG_URL = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E";
 
 export const PRIVACY_POLICY_CONTENT = `
 <h3>1. Introduction</h3>

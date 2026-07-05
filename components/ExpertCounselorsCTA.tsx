@@ -1,10 +1,11 @@
 import React from 'react';
+import { NOISE_BG_URL } from '../data.ts';
 
 const ExpertCounselorsCTA: React.FC = () => {
   return (
     <section className="py-12 bg-brand-blue relative overflow-hidden font-sans">
       {/* Background elements */}
-      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20"></div>
+      <div className="absolute inset-0 opacity-20" style={{ backgroundImage: `url('${NOISE_BG_URL}')` }}></div>
       <div className="absolute top-0 right-0 w-96 h-96 bg-brand-gold rounded-full blur-[120px] opacity-20 -mr-20 -mt-20 pointer-events-none"></div>
       <div className="absolute bottom-0 left-0 w-80 h-80 bg-white rounded-full blur-[100px] opacity-10 -ml-20 -mb-20 pointer-events-none"></div>
 
