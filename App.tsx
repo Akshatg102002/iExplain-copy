@@ -157,6 +157,7 @@ const useDynamicSeo = (options: {
     metaTitle?: string;
     seoTitle?: string;
     metaDescription?: string;
+    keywords?: string;
     slug?: string;
     canonical?: string;
     canonicalUrl?: string;
@@ -181,11 +182,25 @@ const useDynamicSeo = (options: {
 
     document.title = title;
     applyMetaTag('description', description);
+    if (seo?.keywords) applyMetaTag('keywords', seo.keywords);
     applyPropertyMetaTag('og:title', ogTitle);
     applyPropertyMetaTag('og:description', ogDescription);
     applyPropertyMetaTag('og:url', canonicalUrl);
     applyPropertyMetaTag('og:type', seo?.ogType || 'website');
     if (seo?.ogImage) applyPropertyMetaTag('og:image', seo.ogImage);
+
+    applyMetaTag('twitter:card', seo?.ogImage ? 'summary_large_image' : 'summary');
+    applyMetaTag('twitter:title', ogTitle);
+    applyMetaTag('twitter:description', ogDescription);
+    if (seo?.ogImage) applyMetaTag('twitter:image', seo.ogImage);
+
+    let canonicalTag = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalTag) {
+      canonicalTag = document.createElement('link');
+      canonicalTag.rel = 'canonical';
+      document.head.appendChild(canonicalTag);
+    }
+    canonicalTag.href = canonicalUrl;
 
     let jsonLdScript = document.getElementById('dynamic-jsonld-schema') as HTMLScriptElement | null;
     if (jsonLdScript) {
@@ -778,6 +793,122 @@ const normalizeCollegeDetailData = (raw: any, slug: string) => {
   };
 };
 
+const isEmptyValue = (value: any): boolean => {
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object') return Object.keys(value).length === 0;
+  return false;
+};
+
+// Overlays only the non-empty fields of `override` on top of `base`, so an
+// admin-authored remote page can edit individual fields without wiping the rich
+// local collegeData.ts content when a field is left blank.
+const mergeDefined = (base: any, override: any) => {
+  if (!override || typeof override !== 'object') return base;
+  const merged: Record<string, any> = { ...base };
+  Object.entries(override).forEach(([key, value]) => {
+    if (!isEmptyValue(value)) merged[key] = value;
+  });
+  return merged;
+};
+
+const stripHtml = (value: string) => value.replace(/<[^>]*>/g, ' ');
+
+const clampText = (value: string, max = 157) => {
+  const clean = stripHtml(value).replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max).trim()}…`;
+};
+
+const SITE_URL = 'https://www.iexplaineducation.in';
+
+// Builds full SEO metadata (title, description, keywords, OG/Twitter, JSON-LD
+// structured data) for a college page directly from its collegeData.ts content.
+const buildCollegeDetailSeo = (data: any, slug: string) => {
+  const name = data.title || data.name || slug.replace(/-/g, ' ');
+  const course = data.coursetype || 'MBBS';
+  const introText =
+    (typeof data.intro === 'string' ? data.intro : data.intro?.text) ||
+    (typeof data.conclusion === 'string' ? data.conclusion : '') ||
+    '';
+  const pageUrl = `${SITE_URL}/${data.slug || slug}`;
+  const image = data.heroImage || data.image || HERO_IMG_URL;
+
+  const metaTitle =
+    data.seo?.metaTitle ||
+    `${name} ${course} - Fees, Admission, Eligibility & Ranking 2025 | iExplain Education`;
+
+  const metaDescription =
+    data.seo?.metaDescription ||
+    (introText
+      ? clampText(introText)
+      : `Study ${course} at ${name}. Explore fees, eligibility, syllabus, duration, admission process, recognition and hostel facilities with iExplain Education.`);
+
+  const keywords =
+    data.seo?.keywords ||
+    [
+      name,
+      `${name} ${course}`,
+      `${name} fees`,
+      `${name} admission`,
+      `${name} eligibility`,
+      `${course} at ${name}`,
+      `${course} abroad`,
+      `study ${course} abroad`,
+      'iExplain Education',
+    ].join(', ');
+
+  const structuredData: Record<string, any>[] = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollegeOrUniversity',
+      name,
+      description: metaDescription,
+      url: pageUrl,
+      image,
+      ...(data.quickOverview?.Location || data.location
+        ? { address: { '@type': 'PostalAddress', addressLocality: data.quickOverview?.Location || data.location } }
+        : {}),
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+        { '@type': 'ListItem', position: 2, name: 'Colleges', item: `${SITE_URL}/colleges` },
+        { '@type': 'ListItem', position: 3, name, item: pageUrl },
+      ],
+    },
+  ];
+
+  if (Array.isArray(data.faqs) && data.faqs.length > 0) {
+    structuredData.push({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: data.faqs
+        .filter((faq: any) => faq?.question && faq?.answer)
+        .map((faq: any) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: { '@type': 'Answer', text: stripHtml(String(faq.answer)) },
+        })),
+    });
+  }
+
+  return {
+    metaTitle,
+    metaDescription,
+    keywords,
+    canonicalUrl: `/${data.slug || slug}`,
+    ogTitle: metaTitle,
+    ogDescription: metaDescription,
+    ogImage: image,
+    ogType: 'article',
+    structuredData,
+  };
+};
+
 const LegacyCollegeRedirect = () => {
   const { slug } = useParams<{ slug: string }>();
   if (!slug) return <Navigate to="/" replace />;
@@ -869,11 +1000,29 @@ const CategoryTitleSlugWrapper = () => {
     loadRemotePage();
   }, [normalizedSlug]);
 
+  const remoteIsCollege = !!remotePage?.payload && remotePage.category === 'Colleges';
+
+  // Resolve the college data to render. The rich local collegeData.ts entry is
+  // the authoritative source; an admin-authored remote "Colleges" page only
+  // overlays its non-empty fields on top, so partial remote docs can never wipe
+  // out the full local content.
+  const collegeSource = localStructuredCollegePage
+    ? mergeDefined(localStructuredCollegePage, remoteIsCollege ? remotePage.payload : null)
+    : remoteIsCollege
+      ? remotePage.payload
+      : (!remotePage && !localStudyAbroadCollegePage && !localMBBSAbroadPage && !localStudyAbroadPage
+          ? LEGACY_COLLEGE_DETAILS[normalizedSlug] || null
+          : null);
+
+  const collegePage = collegeSource ? normalizeCollegeDetailData(collegeSource, normalizedSlug) : null;
+
   const remoteSeo = remotePage?.payload?.seo || remotePage?.seo || remoteCollege?.seo || null;
   const localSeo = (localStructuredCollegePage as any)?.seo || (localStudyAbroadCollegePage as any)?.seo || (localCollegeFallback as any)?.seo || null;
-  const resolvedSeo = remoteSeo || localSeo;
+  const collegeSeo = collegePage ? buildCollegeDetailSeo(collegePage, normalizedSlug) : null;
+  const resolvedSeo = collegeSeo || remoteSeo || localSeo;
 
   const resolvedTitle =
+    collegePage?.title ||
     remotePage?.payload?.title ||
     remoteCollege?.name ||
     localStudyAbroadCollegePage?.title ||
@@ -900,29 +1049,23 @@ const CategoryTitleSlugWrapper = () => {
     seo: resolvedSeo,
   });
 
-  const collegePage = (
-    normalizedSlug
-    && !remotePage
-    && !localStudyAbroadCollegePage
-    && !localMBBSAbroadPage
-    && !localStudyAbroadPage
-    && localCollegeFallback
-  )
-    ? normalizeCollegeDetailData(
-        localCollegeFallback,
-        normalizedSlug
-      )
-    : null;
-
   if (!normalizedSlug) return <Navigate to="/" replace />;
-  if (isLoading) return <LoadingOverlay />;
+
+  // Only block on the Firestore fetch when we have no local content to show yet.
+  // For colleges (and other pages) that already exist locally, render the full
+  // content immediately instead of showing a spinner for up to 10 seconds; the
+  // remote page (if any) overlays its edits on the next render.
+  const hasLocalContent =
+    !!collegePage || !!localStudyAbroadCollegePage || !!localMBBSAbroadPage || !!localStudyAbroadPage;
+  if (isLoading && !hasLocalContent) return <LoadingOverlay />;
+
+  // College pages (rich local collegeData.ts, optionally overlaid with a remote
+  // "Colleges" page) always win so their full content is shown.
+  if (collegePage) {
+    return <CollegeDetailPage data={collegePage} />;
+  }
 
   if (remotePage?.payload) {
-    if (remotePage.category === 'Colleges') {
-      const normalizedCollegePage = normalizeCollegeDetailData(remotePage.payload, normalizedSlug);
-      return <CollegeDetailPage data={normalizedCollegePage} />;
-    }
-
     if (remotePage.category === 'MBBS Abroad') {
       return <MBBSDetailPage data={remotePage.payload} />;
     }
@@ -946,10 +1089,6 @@ const CategoryTitleSlugWrapper = () => {
 
   if (localStudyAbroadPage) {
     return <StudyAbroadDetailPage data={localStudyAbroadPage} />;
-  }
-
-  if (collegePage) {
-    return <CollegeDetailPage data={collegePage} />;
   }
 
   if (normalizedSlug.startsWith('study-in-')) {
