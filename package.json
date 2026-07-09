@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "npm run generate:seo && vite build",
+    "build": "npm run generate:seo && npm run build:client && npm run build:server",
+    "build:client": "vite build",
+    "build:server": "vite build --ssr entry-server.tsx --outDir dist-server",
     "preview": "vite preview",
     "generate:seo": "tsx scripts/generate-seo.ts",
     "seed:firestore": "tsx scripts/seed-firestore.ts"

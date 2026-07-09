@@ -2,7 +2,7 @@ import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isSsrBuild }) => {
     const env = loadEnv(mode, '.', '');
     return {
       server: {
@@ -16,7 +16,9 @@ export default defineConfig(({ mode }) => {
         cssMinify: true,
         reportCompressedSize: true,
         chunkSizeWarningLimit: 900,
-        rollupOptions: {
+        // manualChunks only applies to the client bundle; the SSR bundle keeps
+        // react/react-dom external, which is incompatible with chunk splitting.
+        rollupOptions: isSsrBuild ? {} : {
           output: {
             manualChunks: {
               react: ['react', 'react-dom', 'react-router-dom'],

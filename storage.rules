@@ -2,7 +2,12 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /{allPaths=**} {
-      allow read, write: if true;
+      // Public read; writes require a Firebase Auth session.
+      // NOTE: the admin panel does not yet sign in with Firebase Auth (it uses a
+      // hardcoded credential check), so this write rule will deny admin uploads
+      // until Firebase Auth is wired in. See FIREBASE_RULES.txt.
+      allow read: if true;
+      allow write: if request.auth != null;
     }
   }
 }

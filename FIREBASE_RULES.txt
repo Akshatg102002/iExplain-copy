@@ -1,27 +1,55 @@
-// Firestore Rules
-// Copy and paste this into your Firebase Console -> Firestore Database -> Rules
+// ─────────────────────────────────────────────────────────────────────────────
+// Firestore Rules  (Firebase Console -> Firestore Database -> Rules)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Public read of CMS content, authenticated write. Since Firestore is now the
+// CMS/source of truth, `allow read, write: if true` must NOT be used in prod.
+//
+// ⚠️ PREREQUISITE — READ BEFORE DEPLOYING:
+// These write rules require a Firebase Auth session. The admin panel currently
+// authenticates with a hardcoded credential check (admin/admin123) and does NOT
+// sign in with Firebase Auth, so deploying these rules as-is will DENY every
+// admin write (pages, blogs, media, settings) until Firebase Auth is wired into
+// AdminPanel (e.g. signInWithEmailAndPassword + an admins allow-list / custom
+// claim). Track that before switching the live project to these rules.
 
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      // Allow read/write access to all users under any conditions
-      // WARNING: This is for development only. Secure your database before production.
-      allow read, write: if true;
+
+    // Public CMS content: anyone may read, only signed-in admins may write.
+    match /dynamic_pages/{id}       { allow read: if true; allow write: if request.auth != null; }
+    match /colleges/{id}            { allow read: if true; allow write: if request.auth != null; }
+    match /blogs/{id}               { allow read: if true; allow write: if request.auth != null; }
+    match /categories/{id}          { allow read: if true; allow write: if request.auth != null; }
+    match /media/{id}               { allow read: if true; allow write: if request.auth != null; }
+    match /settings/{id}            { allow read: if true; allow write: if request.auth != null; }
+    match /video_testimonials/{id}  { allow read: if true; allow write: if request.auth != null; }
+
+    // Leads contain personal data (name/email/phone). Public contact forms may
+    // CREATE a lead, but only admins may read/modify — never make this public-read.
+    match /leads/{id} {
+      allow create: if true;
+      allow read, update, delete: if request.auth != null;
     }
+
+    // Deny anything not explicitly matched above.
+    match /{document=**} { allow read, write: if false; }
   }
 }
 
-// Storage Rules
-// Copy and paste this into your Firebase Console -> Storage -> Rules
+// ─────────────────────────────────────────────────────────────────────────────
+// Storage Rules  (Firebase Console -> Storage -> Rules)
+// ─────────────────────────────────────────────────────────────────────────────
+// Public read (assets are served publicly), authenticated write. Same Firebase
+// Auth prerequisite as above applies to writes.
 
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /{allPaths=**} {
-      // Allow read/write access to all users under any conditions
-      // WARNING: This is for development only. Secure your storage before production.
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if request.auth != null;
     }
   }
 }

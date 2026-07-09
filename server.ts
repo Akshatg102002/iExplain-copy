@@ -1,223 +1,31 @@
 
 import express from "express";
 import { createServer as createViteServer } from "vite";
-import { initializeApp } from "firebase/app";
-import { getFirestore, doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
 import dotenv from "dotenv";
 import cors from "cors";
 import { Resend } from "resend";
 import fs from "fs/promises";
 import path from "path";
-import { fileURLToPath } from "url";
-import { STUDY_ABROAD_DETAILED } from "./studyAbroad_Data.ts";
-import { MBBS_ABROAD_DETAILED } from "./mbbs_data.ts";
-import { COLLEGE_DETAILS as LEGACY_COLLEGE_DETAILS } from "./data.ts";
-import { COLLEGE_DETAILS as STRUCTURED_COLLEGE_DETAILS } from "./collegeData.ts";
-import { STUDY_ABROAD_COLLEGE_DETAILS } from "./studyAbroadCollegeData.ts";
-import { ENTRANCE_EXAM_DETAILS } from "./EntranceExamdata.ts";
+import { fileURLToPath, pathToFileURL } from "url";
+import { db, doc, getDoc, collection, query, where, getDocs } from "./firebase.ts";
+import {
+  resolveSeoForRequest,
+  resolveInitialDataForRequest,
+  injectSeoIntoHtml,
+  injectAppHtml,
+} from "./ssr-shared.ts";
 
 // Load environment variables
 dotenv.config();
 
-const resend = new Resend(process.env.RESEND_API_KEY || "re_Yb66eeKq_3X7ct1z8YA6Uy6e1KVrJDsGd");
+const resendApiKey = process.env.RESEND_API_KEY;
+if (!resendApiKey) {
+  console.warn("RESEND_API_KEY is not set — contact form emails will fail until it is configured (see .env.example).");
+}
+const resend = new Resend(resendApiKey);
 
-// Firebase Configuration (Server-side)
-// Using hardcoded values to match client-side firebase.ts and ensure availability
-const firebaseConfig = {
-  apiKey: "AIzaSyAerlaB_Lb05q9gqErAjNxOemiijuhO3f0",
-  authDomain: "iexplainwebsite.firebaseapp.com",
-  projectId: "iexplainwebsite",
-  storageBucket: "iexplainwebsite.appspot.com",
-  messagingSenderId: "438305327858",
-  appId: "1:438305327858:web:18713e75400a609c25de6b"
-};
-
-// Initialize Firebase
-const firebaseApp = initializeApp(firebaseConfig);
-const db = getFirestore(firebaseApp);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DEFAULT_SEO = {
-  title: "iExplain Education | Global Admissions",
-  description: "iExplain Education helps students with admissions, counselling, and study abroad planning for top global universities.",
-  canonicalUrl: "https://www.iexplaineducation.in/",
-  ogTitle: "iExplain Education | Global Admissions",
-  ogDescription: "Admissions guidance, counseling, and global education pathways for students.",
-  ogUrl: "https://www.iexplaineducation.in/",
-  jsonLd: ""
-};
-
-
-const createSlug = (value = "") =>
-  value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
-
-const getIntroText = (intro: any) => {
-  if (typeof intro === "string") return intro;
-  if (typeof intro?.text === "string") return intro.text;
-  if (Array.isArray(intro?.introduction)) return intro.introduction.join(" ");
-  return "";
-};
-
-const escapeHtml = (value = "") =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-
-const resolveSlugFromPath = (pathname: string) => {
-  const cleanPath = pathname.split("?")[0].replace(/^\/+|\/+$/g, "");
-  if (!cleanPath) return "";
-
-  if (cleanPath.startsWith("exams/")) {
-    return cleanPath.replace("exams/", "");
-  }
-
-  if (cleanPath.startsWith("entrance-exams/")) {
-    return cleanPath.replace("entrance-exams/", "");
-  }
-
-  if (cleanPath.startsWith("blog") || cleanPath.startsWith("admin") || cleanPath.startsWith("api")) {
-    return "";
-  }
-
-  const segments = cleanPath.split("/");
-  return segments[segments.length - 1] || "";
-};
-
-const buildSlugCandidates = (slug: string) => {
-  const normalized = (slug || "").toLowerCase().replace(/(^-|-$)+/g, "");
-  if (!normalized) return [];
-
-  const withoutStudyPrefix = normalized.startsWith("study-in-")
-    ? normalized.replace(/^study-in-/, "")
-    : normalized;
-  const withoutMbbsPrefix = normalized.startsWith("mbbs-in-")
-    ? normalized.replace(/^mbbs-in-/, "")
-    : normalized;
-
-  return Array.from(new Set([normalized, withoutStudyPrefix, withoutMbbsPrefix].filter(Boolean)));
-};
-
-const buildSeoFromPayload = (seoPayload: any, pathname: string, pageTitle?: string) => {
-  const seoTitle = seoPayload?.metaTitle || seoPayload?.seoTitle || pageTitle || DEFAULT_SEO.title;
-  const seoDescription = seoPayload?.metaDescription || DEFAULT_SEO.description;
-  const canonicalValue = seoPayload?.canonicalUrl || seoPayload?.canonical || (seoPayload?.slug ? `/${seoPayload.slug}` : pathname);
-  const canonicalUrl = canonicalValue.startsWith('http')
-    ? canonicalValue
-    : `https://www.iexplaineducation.in${canonicalValue.startsWith('/') ? canonicalValue : `/${canonicalValue}`}`;
-  const jsonLd = seoPayload?.structuredData ? JSON.stringify(seoPayload.structuredData) : "";
-
-  return {
-    title: seoTitle,
-    description: seoDescription,
-    canonicalUrl,
-    ogTitle: seoPayload?.ogTitle || seoTitle,
-    ogDescription: seoPayload?.ogDescription || seoDescription,
-    ogUrl: canonicalUrl,
-    jsonLd,
-  };
-};
-
-const resolveSeoForRequest = async (pathname: string) => {
-  const slug = resolveSlugFromPath(pathname);
-  if (!slug) return DEFAULT_SEO;
-  const slugCandidates = buildSlugCandidates(slug);
-
-  try {
-    for (const candidate of slugCandidates) {
-      const dynamicSnapshot = await getDocs(query(collection(db, "dynamic_pages"), where("slug", "==", candidate)));
-      if (!dynamicSnapshot.empty) {
-        const data = dynamicSnapshot.docs[0].data();
-        const seoPayload = data?.payload?.seo || data?.seo || {};
-        return buildSeoFromPayload(seoPayload, pathname, data?.title);
-      }
-    }
-
-    for (const candidate of slugCandidates) {
-      const collegeSnapshot = await getDocs(query(collection(db, "colleges"), where("slug", "==", candidate)));
-      if (!collegeSnapshot.empty) {
-        const data = collegeSnapshot.docs[0].data();
-        return buildSeoFromPayload(data?.seo || {}, pathname, data?.name);
-      }
-    }
-  } catch (error) {
-    console.error("SEO resolution failed for path:", pathname, error);
-  }
-
-  const localStudyAbroad = Object.values(STUDY_ABROAD_DETAILED).find((item: any) =>
-    slugCandidates.includes(createSlug(item?.title || ""))
-  );
-  if (localStudyAbroad) {
-    return buildSeoFromPayload(
-      { metaTitle: localStudyAbroad.title, metaDescription: getIntroText(localStudyAbroad.intro) || DEFAULT_SEO.description },
-      pathname,
-      localStudyAbroad.title
-    );
-  }
-
-  const localMbbsAbroad = Object.values(MBBS_ABROAD_DETAILED).find((item: any) =>
-    slugCandidates.includes(createSlug(item?.title || ""))
-  );
-  if (localMbbsAbroad) {
-    return buildSeoFromPayload(
-      { metaTitle: localMbbsAbroad.title, metaDescription: getIntroText(localMbbsAbroad.intro) || DEFAULT_SEO.description },
-      pathname,
-      localMbbsAbroad.title
-    );
-  }
-
-  const localExam = Object.values(ENTRANCE_EXAM_DETAILS).find((item: any) =>
-    slugCandidates.includes(createSlug(item?.title || ""))
-  );
-  if (localExam) {
-    return buildSeoFromPayload(
-      { metaTitle: localExam.title, metaDescription: getIntroText(localExam.intro) || DEFAULT_SEO.description },
-      pathname,
-      localExam.title
-    );
-  }
-
-  const localCollege =
-    Object.values(STUDY_ABROAD_COLLEGE_DETAILS).find((item: any) => slugCandidates.includes(createSlug(item?.title || ""))) ||
-    Object.values(STRUCTURED_COLLEGE_DETAILS).find((item: any) => slugCandidates.includes(createSlug(item?.title || item?.name || ""))) ||
-    Object.values(LEGACY_COLLEGE_DETAILS).find((item: any) => slugCandidates.includes(createSlug(item?.title || item?.name || "")));
-
-  if (localCollege) {
-    const collegeTitle = localCollege.title || localCollege.name || DEFAULT_SEO.title;
-    return buildSeoFromPayload(
-      { metaTitle: collegeTitle, metaDescription: getIntroText(localCollege.intro) || DEFAULT_SEO.description },
-      pathname,
-      collegeTitle
-    );
-  }
-
-  return DEFAULT_SEO;
-};
-
-const injectSeoIntoHtml = (html: string, seo: typeof DEFAULT_SEO) => {
-  const titleTag = `<title>${escapeHtml(seo.title)}</title>`;
-  const descriptionTag = `<meta name="description" content="${escapeHtml(seo.description)}">`;
-  const canonicalTag = `<link rel="canonical" href="${escapeHtml(seo.canonicalUrl)}">`;
-  const ogTitleTag = `<meta property="og:title" content="${escapeHtml(seo.ogTitle)}">`;
-  const ogDescriptionTag = `<meta property="og:description" content="${escapeHtml(seo.ogDescription)}">`;
-  const ogUrlTag = `<meta property="og:url" content="${escapeHtml(seo.ogUrl)}">`;
-  const ogTypeTag = `<meta property="og:type" content="website">`;
-
-  const jsonLdScript = seo.jsonLd
-    ? `<script type="application/ld+json" id="server-jsonld-schema">${seo.jsonLd}</script>`
-    : "";
-
-  return html
-    .replace(/<title>[\s\S]*?<\/title>/i, titleTag)
-    .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, descriptionTag)
-    .replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, canonicalTag)
-    .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, ogTitleTag)
-    .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, ogDescriptionTag)
-    .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, ogUrlTag)
-    .replace("</head>", `${ogTypeTag}${jsonLdScript}</head>`);
-};
 
 async function startServer() {
   const app = express();
@@ -386,30 +194,37 @@ async function startServer() {
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
+    // ── Dev: true SSR via Vite ssrLoadModule ──────────────────────────────
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: "spa",
+      appType: "custom",
     });
     app.use(vite.middlewares);
 
-    app.use(async (req, res) => {
+    app.use(async (req, res, next) => {
+      const requestUrl = req.originalUrl || req.url;
       try {
-        const requestUrl = req.originalUrl || req.url;
         const templatePath = path.resolve(__dirname, "index.html");
         const rawTemplate = await fs.readFile(templatePath, "utf-8");
-        const transformed = await vite.transformIndexHtml(requestUrl, rawTemplate);
+        const template = await vite.transformIndexHtml(requestUrl, rawTemplate);
+
+        const { render } = await vite.ssrLoadModule("/entry-server.tsx");
+        const initialData = await resolveInitialDataForRequest(req.path);
+        const appHtml = render(requestUrl, initialData);
+
+        let html = injectAppHtml(template, appHtml, initialData);
         const seo = await resolveSeoForRequest(req.path);
-        const html = injectSeoIntoHtml(transformed, seo);
+        html = injectSeoIntoHtml(html, seo);
 
         res.status(200).set({ "Content-Type": "text/html" }).end(html);
       } catch (error) {
         vite.ssrFixStacktrace(error as Error);
         console.error(error);
-        res.status(500).end("Internal Server Error");
+        next(error);
       }
     });
   } else {
-    // Production static file serving (if built)
+    // ── Prod: SSR via the built server bundle ─────────────────────────────
     app.use(express.static("dist", {
       index: false,
       etag: true,
@@ -423,16 +238,21 @@ async function startServer() {
       }
     }));
 
-    // SPA Fallback for production with per-page SEO injection
+    const template = await fs.readFile(path.resolve(__dirname, "dist/index.html"), "utf-8");
+    const serverEntryUrl = pathToFileURL(path.resolve(__dirname, "dist-server/entry-server.js")).href;
+    const { render } = await import(serverEntryUrl);
+
     app.get("*", async (req, res) => {
+      const requestUrl = req.originalUrl || req.url;
       try {
-        const templatePath = path.resolve(__dirname, "dist/index.html");
-        const template = await fs.readFile(templatePath, "utf-8");
+        const initialData = await resolveInitialDataForRequest(req.path);
+        const appHtml = render(requestUrl, initialData);
+        let html = injectAppHtml(template, appHtml, initialData);
         const seo = await resolveSeoForRequest(req.path);
-        const html = injectSeoIntoHtml(template, seo);
+        html = injectSeoIntoHtml(html, seo);
         res.status(200).set({ "Content-Type": "text/html" }).send(html);
       } catch (error) {
-        console.error("Failed to render HTML with SEO:", error);
+        console.error("SSR render failed:", error);
         res.status(500).send("Internal Server Error");
       }
     });

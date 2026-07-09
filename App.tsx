@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { getInitialPageForSlug, clearInitialData } from './initialData.ts';
 import Navbar from './components/Navbar.tsx';
 import Hero from './components/Hero.tsx';
 import AboutSection from './components/AboutSection.tsx';
@@ -835,9 +836,13 @@ const MBBSIndiaCollegeWrapper = () => {
 const CategoryTitleSlugWrapper = () => {
   const { titleSlug } = useParams<{ titleSlug: string }>();
   const normalizedSlug = createSlug(titleSlug || '');
-  const [remotePage, setRemotePage] = useState<any>(null);
+  // Seed from server-injected initial data so the SSR output already contains
+  // the page content and the client's first render matches it.
+  const injectedPage = getInitialPageForSlug(normalizedSlug);
+  const [remotePage, setRemotePage] = useState<any>(injectedPage);
   const [remoteCollege, setRemoteCollege] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!injectedPage);
+  const skipInitialFetch = useRef(!!injectedPage);
   const localStructuredCollegePage = STRUCTURED_COLLEGE_DETAILS[normalizedSlug];
   const localStudyAbroadCollegePage = STUDY_ABROAD_COLLEGE_DETAILS[normalizedSlug];
   const localMBBSAbroadPage = Object.values(MBBS_ABROAD_DETAILED).find(item => createSlug(item.title) === normalizedSlug);
@@ -845,6 +850,11 @@ const CategoryTitleSlugWrapper = () => {
   const localCollegeFallback = localStructuredCollegePage || LEGACY_COLLEGE_DETAILS[normalizedSlug];
 
   useEffect(() => {
+    // We already have server-injected data for this slug on the first render.
+    if (skipInitialFetch.current) {
+      skipInitialFetch.current = false;
+      return;
+    }
     const loadRemotePage = async () => {
       if (!normalizedSlug) {
         setRemotePage(null);
@@ -983,6 +993,12 @@ const App: React.FC = () => {
   const [hasTriggeredPopup, setHasTriggeredPopup] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  // Release the server-injected snapshot after hydration so subsequent
+  // client-side navigations fetch fresh data instead of reusing it.
+  useEffect(() => {
+    clearInitialData();
+  }, []);
 
   // Show an interstitial preloader on every route change for smoother transitions.
   useEffect(() => {
