@@ -1,15 +1,16 @@
 
 import React, { useState, useEffect } from 'react';
 import { 
-  db, 
-  collection, 
-  getDocs, 
-  addDoc, 
-  deleteDoc, 
-  doc, 
+  db,
+  collection,
+  getDocs,
+  getDoc,
+  addDoc,
+  deleteDoc,
+  doc,
   updateDoc,
   setDoc,
-  serverTimestamp 
+  serverTimestamp
 } from '../firebase.ts';
 import { Blog, BlogCategory, SiteSettings, MediaItem, VideoStory, CollegeDetailData } from '../types';
 import { LOGO_URL, FOOTER_COLLEGES, INDIA_COURSES_DETAILED, COLLEGE_DETAILS as LEGACY_COLLEGE_DETAILS } from '../data.ts';
@@ -113,6 +114,183 @@ const RichTextEditor: React.FC<{ value: string; onChange: (value: string) => voi
   );
 };
 
+const smallBtn = 'px-2.5 py-1 text-[11px] rounded-lg font-bold transition-colors';
+
+// A top-level field is "wide" (spans both grid columns) when it is an array,
+// a nested object, or a long/rich-text string — these need the full width.
+const isWideField = (value: any) =>
+  Array.isArray(value) || isPlainObject(value) || (typeof value === 'string' && value.length > 120);
+
+/**
+ * Reusable recursive editor for a CollegeDetailData-shaped payload. Controlled
+ * via `value` / `onChange`. Handles arbitrary keys generically — arrays get
+ * add/remove/reorder, objects get add/remove key rows, image-like string fields
+ * get a MediaPicker. Top-level scalar fields lay out in a responsive 2-column
+ * grid; wide fields span both columns; the whole thing scrolls internally.
+ */
+export const PayloadFieldEditor: React.FC<{ value: any; onChange: (next: any) => void }> = ({ value, onChange }) => {
+  const payload = value || {};
+  const [mediaPickerPath, setMediaPickerPath] = useState<(string | number)[] | null>(null);
+  const [showJson, setShowJson] = useState(false);
+
+  const setFieldAtPath = (path: (string | number)[], val: any) => onChange(setByPath(payload, path, val));
+
+  const addArrayItem = (arrayPath: (string | number)[], arr: any[]) => {
+    const sample = arr.length ? arr[arr.length - 1] : '';
+    setFieldAtPath(arrayPath, [...arr, makeEmptyLike(sample)]);
+  };
+
+  const removeArrayItem = (arrayPath: (string | number)[], arr: any[], idx: number) =>
+    setFieldAtPath(arrayPath, arr.filter((_, i) => i !== idx));
+
+  const moveArrayItem = (arrayPath: (string | number)[], arr: any[], idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= arr.length) return;
+    const next = [...arr];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    setFieldAtPath(arrayPath, next);
+  };
+
+  const addObjectField = (objectPath: (string | number)[], obj: Record<string, any>) => {
+    const name = window.prompt('New field name');
+    if (!name) return;
+    const key = name.trim();
+    if (!key || Object.prototype.hasOwnProperty.call(obj, key)) return;
+    if (objectPath.length === 0) {
+      onChange({ ...(payload || {}), [key]: '' });
+    } else {
+      setFieldAtPath(objectPath, { ...obj, [key]: '' });
+    }
+  };
+
+  const removeObjectField = (objectPath: (string | number)[], obj: Record<string, any>, key: string) => {
+    const next = { ...obj };
+    delete next[key];
+    if (objectPath.length === 0) {
+      onChange(next);
+    } else {
+      setFieldAtPath(objectPath, next);
+    }
+  };
+
+  const renderDynamicField = (key: string, fieldValue: any, path: (string | number)[] = []) => {
+    const currentPath = [...path, key];
+    const pathKey = currentPath.join('.');
+    if (Array.isArray(fieldValue)) {
+      return (
+        <div key={pathKey} className="border rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="font-bold text-sm">{key} <span className="text-gray-400 font-medium">({fieldValue.length})</span></p>
+            <button type="button" className={`${smallBtn} bg-brand-blue text-white`} onClick={() => addArrayItem(currentPath, fieldValue)}>+ Add item</button>
+          </div>
+          {fieldValue.map((item, idx) => (
+            <div key={`${pathKey}-${idx}`} className="border rounded-lg p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">Item {idx + 1}</span>
+                <div className="flex items-center gap-1">
+                  <button type="button" disabled={idx === 0} className={`${smallBtn} bg-slate-100 disabled:opacity-30`} onClick={() => moveArrayItem(currentPath, fieldValue, idx, -1)} title="Move up">↑</button>
+                  <button type="button" disabled={idx === fieldValue.length - 1} className={`${smallBtn} bg-slate-100 disabled:opacity-30`} onClick={() => moveArrayItem(currentPath, fieldValue, idx, 1)} title="Move down">↓</button>
+                  <button type="button" className={`${smallBtn} bg-red-50 text-red-600`} onClick={() => removeArrayItem(currentPath, fieldValue, idx)}>Remove</button>
+                </div>
+              </div>
+              {isPlainObject(item) ? Object.entries(item).map(([k, v]) => renderDynamicField(k, v, [...currentPath, idx])) : (
+                <input className="input-std" value={String(item ?? '')} onChange={(e) => setFieldAtPath([...currentPath, idx], e.target.value)} />
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
+    if (isPlainObject(fieldValue)) {
+      return (
+        <div key={pathKey} className="border rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="font-bold text-sm">{key}</p>
+            <button type="button" className={`${smallBtn} bg-slate-100`} onClick={() => addObjectField(currentPath, fieldValue)}>+ Add field</button>
+          </div>
+          {Object.entries(fieldValue).map(([k, v]) => (
+            <div key={`${pathKey}.${k}`} className="relative pr-16">
+              {renderDynamicField(k, v, currentPath)}
+              <button type="button" className={`${smallBtn} bg-red-50 text-red-600 absolute top-0 right-0`} onClick={() => removeObjectField(currentPath, fieldValue, k)}>Remove</button>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    const isLongText = typeof fieldValue === 'string' && fieldValue.length > 120;
+    const isBoolean = typeof fieldValue === 'boolean';
+    const showMediaPicker = typeof fieldValue === 'string' && isImageKey(key);
+    return (
+      <div key={pathKey}>
+        <label className="label">{key}</label>
+        {isBoolean ? (
+          <select className="input-std" value={String(fieldValue)} onChange={(e) => setFieldAtPath(currentPath, e.target.value === 'true')}>
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        ) : isLongText ? (
+          <RichTextEditor value={String(fieldValue ?? '')} onChange={(nextValue) => setFieldAtPath(currentPath, nextValue)} />
+        ) : (
+          <div className="flex items-center gap-2">
+            <input className="input-std" value={String(fieldValue ?? '')} onChange={(e) => setFieldAtPath(currentPath, e.target.value)} />
+            {showMediaPicker && (
+              <button type="button" className={`${smallBtn} bg-slate-100 shrink-0`} onClick={() => setMediaPickerPath(currentPath)}>Media</button>
+            )}
+          </div>
+        )}
+        {showMediaPicker && typeof fieldValue === 'string' && fieldValue.trim() && (
+          <img src={fieldValue} alt={key} className="mt-2 h-16 w-auto rounded-lg border object-cover" />
+        )}
+      </div>
+    );
+  };
+
+  const entries = Object.entries(payload);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-lg font-black text-brand-blue">Content Fields</h3>
+        <button type="button" className={`${smallBtn} bg-brand-blue text-white`} onClick={() => addObjectField([], payload)}>+ Add field</button>
+      </div>
+      {entries.length === 0 ? (
+        <p className="text-sm text-gray-500">No content found yet. Add a field, use Sync Local Data, or paste JSON in the raw view below.</p>
+      ) : (
+        <div className="max-h-[70vh] overflow-y-auto pr-2">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {entries.map(([key, val]) => (
+              <div key={`root.${key}`} className={`relative pr-16 ${isWideField(val) ? 'lg:col-span-2' : ''}`}>
+                {renderDynamicField(key, val)}
+                <button type="button" className={`${smallBtn} bg-red-50 text-red-600 absolute top-0 right-0`} onClick={() => removeObjectField([], payload, key)}>Remove</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-slate-200">
+        <button type="button" className="w-full flex items-center justify-between px-4 py-2 text-xs font-bold text-gray-500" onClick={() => setShowJson((prev) => !prev)}>
+          <span>Raw JSON (advanced)</span>
+          <span>{showJson ? '−' : '+'}</span>
+        </button>
+        {showJson && (
+          <pre className="bg-slate-900 text-slate-100 text-xs rounded-b-xl p-4 overflow-auto max-h-80">{JSON.stringify(payload, null, 2)}</pre>
+        )}
+      </div>
+
+      <MediaPicker
+        isOpen={mediaPickerPath !== null}
+        onClose={() => setMediaPickerPath(null)}
+        title="Select Image"
+        onSelect={(file) => {
+          if (mediaPickerPath) setFieldAtPath(mediaPickerPath, file.fileURL || file.data);
+          setMediaPickerPath(null);
+        }}
+      />
+    </div>
+  );
+};
+
 const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -144,7 +322,6 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   const [storyForm, setStoryForm] = useState<Partial<VideoStory>>({});
   const [settingsForm, setSettingsForm] = useState<Partial<SiteSettings>>({});
   const [payloadDraft, setPayloadDraft] = useState<any>({});
-  const [mediaPickerPath, setMediaPickerPath] = useState<(string | number)[] | null>(null);
   const [advancedMode, setAdvancedMode] = useState(false);
   const [structuredDataText, setStructuredDataText] = useState('');
   const [autosaveAt, setAutosaveAt] = useState<string | null>(null);
@@ -189,6 +366,9 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
     focusKeyphrase: '', seoTitle: '', metaTitle: '', seoSlug: '', metaDescription: '', canonical: '', ogTitle: '', ogDescription: '', ogImage: '', ogType: 'website', structuredData: ''
   };
   const [collegeForm, setCollegeForm] = useState<Partial<CollegeDetailData>>(initialCollegeState);
+  // Category to write onto the college's dynamic_pages doc (the site renders
+  // college content only when this is 'Colleges').
+  const [collegePageCategory, setCollegePageCategory] = useState<string>('Colleges');
 
   // Flatten countries for dropdown
   const allCountries = [...FOOTER_COLLEGES.mbbs.map(c => c.country), ...FOOTER_COLLEGES.study.map(c => c.country)];
@@ -291,6 +471,7 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
     setPayloadDraft({});
     setStructuredDataText('');
     setCollegeForm(initialCollegeState);
+    setCollegePageCategory('Colleges');
     setImagePreview(null);
     setEditingId(null);
   };
@@ -518,7 +699,7 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
     }
   }
 
-  const startEditingCollege = (college: any) => {
+  const startEditingCollege = async (college: any) => {
     const seoData = college.seo || {};
     setCollegeForm({
       ...college,
@@ -538,9 +719,35 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
     });
     setEditingId(college.id);
     setViewMode('edit');
+
+    // Load the college's CONTENT from dynamic_pages — the collection the public
+    // site renders (fetchDynamicPageBySlug). Fall back to the static dataset only
+    // to seed a first draft if no dynamic_pages doc exists yet.
+    const slug = college.slug || generateSlug(college.name || '');
+    const docId = slug.replace(/\//g, '__');
+    let loadedPayload: any = null;
+    let loadedCategory = 'Colleges';
+    try {
+      const snap = await getDoc(doc(db, 'dynamic_pages', docId));
+      if (snap.exists()) {
+        const d: any = snap.data();
+        loadedPayload = d.payload || null;
+        loadedCategory = d.category || 'Colleges';
+      }
+    } catch (error) {
+      console.error('Failed to load college content from dynamic_pages:', error);
+    }
+    if (!loadedPayload) {
+      loadedPayload = (STRUCTURED_COLLEGE_DETAILS as any)[slug]
+        || (STUDY_ABROAD_COLLEGE_DETAILS as any)[slug]
+        || (LEGACY_COLLEGE_DETAILS as any)[slug]
+        || {};
+    }
+    setPayloadDraft(loadedPayload || {});
+    setCollegePageCategory(loadedCategory);
   };
 
-  const handleSaveCollegeSeo = async () => {
+  const handleSaveCollegePage = async () => {
     let parsedStructuredData: any = null;
     if ((collegeForm as any).structuredData?.trim()) {
       try {
@@ -551,14 +758,17 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
       }
     }
 
+    const slug = collegeForm.slug || generateSlug(collegeForm.name || '');
+    const canonicalValue = (collegeForm as any).canonical || `/${slug}`;
+
     const seoPayload = {
       focusKeyphrase: (collegeForm as any).focusKeyphrase || '',
       seoTitle: (collegeForm as any).seoTitle || '',
       metaTitle: (collegeForm as any).metaTitle || '',
-      slug: (collegeForm as any).seoSlug || '',
+      slug: (collegeForm as any).seoSlug || slug,
       metaDescription: (collegeForm as any).metaDescription || '',
-      canonical: (collegeForm as any).canonical || '',
-      canonicalUrl: (collegeForm as any).canonical || '',
+      canonical: canonicalValue,
+      canonicalUrl: canonicalValue,
       ogTitle: (collegeForm as any).ogTitle || '',
       ogDescription: (collegeForm as any).ogDescription || '',
       ogImage: (collegeForm as any).ogImage || '',
@@ -566,9 +776,31 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
       structuredData: parsedStructuredData
     };
 
+    const title = (payloadDraft as any)?.title || collegeForm.name || slug.replace(/-/g, ' ');
+
+    // 1) Write full CONTENT + SEO to the dynamic_pages doc (what the site renders).
+    //    Whole-document replace (not merge) so removed keys stay removed and the
+    //    payload matches exactly what the editor shows.
+    try {
+      await setDoc(doc(db, 'dynamic_pages', slug.replace(/\//g, '__')), {
+        slug,
+        title,
+        category: collegePageCategory || 'Colleges',
+        payload: { ...(payloadDraft || {}), slug, seo: seoPayload },
+        seo: seoPayload,
+        source: 'admin',
+        updatedAt: serverTimestamp()
+      });
+    } catch (error) {
+      console.error('Failed to save college content to dynamic_pages:', error);
+      alert('Failed to save college content to dynamic_pages. See console for details.');
+      return;
+    }
+
+    // 2) Keep saving the SEO/basic fields to the colleges collection (as before).
     await handleSave('colleges', {
       name: collegeForm.name || '',
-      slug: collegeForm.slug || generateSlug(collegeForm.name || ''),
+      slug,
       country: collegeForm.country || 'Russia',
       category: (collegeForm as any).category || 'MBBS Abroad',
       image: (collegeForm as any).image || '',
@@ -578,122 +810,6 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
 
   const handleSyncLocalData = async () => {
     await handleSyncAllSiteData();
-  };
-
-  // ── Payload mutation helpers (used by the dynamic field editor) ────────────
-  const setFieldAtPath = (path: (string | number)[], value: any) =>
-    setPayloadDraft((prev: any) => setByPath(prev, path, value));
-
-  const addArrayItem = (arrayPath: (string | number)[], arr: any[]) => {
-    const sample = arr.length ? arr[arr.length - 1] : '';
-    setFieldAtPath(arrayPath, [...arr, makeEmptyLike(sample)]);
-  };
-
-  const removeArrayItem = (arrayPath: (string | number)[], arr: any[], idx: number) =>
-    setFieldAtPath(arrayPath, arr.filter((_, i) => i !== idx));
-
-  const moveArrayItem = (arrayPath: (string | number)[], arr: any[], idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= arr.length) return;
-    const next = [...arr];
-    [next[idx], next[target]] = [next[target], next[idx]];
-    setFieldAtPath(arrayPath, next);
-  };
-
-  const addObjectField = (objectPath: (string | number)[], obj: Record<string, any>) => {
-    const name = window.prompt('New field name');
-    if (!name) return;
-    const key = name.trim();
-    if (!key || Object.prototype.hasOwnProperty.call(obj, key)) return;
-    if (objectPath.length === 0) {
-      setPayloadDraft((prev: any) => ({ ...(prev || {}), [key]: '' }));
-    } else {
-      setFieldAtPath(objectPath, { ...obj, [key]: '' });
-    }
-  };
-
-  const removeObjectField = (objectPath: (string | number)[], obj: Record<string, any>, key: string) => {
-    const next = { ...obj };
-    delete next[key];
-    if (objectPath.length === 0) {
-      setPayloadDraft(next);
-    } else {
-      setFieldAtPath(objectPath, next);
-    }
-  };
-
-  const smallBtn = 'px-2.5 py-1 text-[11px] rounded-lg font-bold transition-colors';
-
-  const renderDynamicField = (key: string, value: any, path: (string | number)[] = []) => {
-    const currentPath = [...path, key];
-    const pathKey = currentPath.join('.');
-    if (Array.isArray(value)) {
-      return (
-        <div key={pathKey} className="border rounded-xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="font-bold text-sm">{key} <span className="text-gray-400 font-medium">({value.length})</span></p>
-            <button type="button" className={`${smallBtn} bg-brand-blue text-white`} onClick={() => addArrayItem(currentPath, value)}>+ Add item</button>
-          </div>
-          {value.map((item, idx) => (
-            <div key={`${pathKey}-${idx}`} className="border rounded-lg p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">Item {idx + 1}</span>
-                <div className="flex items-center gap-1">
-                  <button type="button" disabled={idx === 0} className={`${smallBtn} bg-slate-100 disabled:opacity-30`} onClick={() => moveArrayItem(currentPath, value, idx, -1)} title="Move up">↑</button>
-                  <button type="button" disabled={idx === value.length - 1} className={`${smallBtn} bg-slate-100 disabled:opacity-30`} onClick={() => moveArrayItem(currentPath, value, idx, 1)} title="Move down">↓</button>
-                  <button type="button" className={`${smallBtn} bg-red-50 text-red-600`} onClick={() => removeArrayItem(currentPath, value, idx)}>Remove</button>
-                </div>
-              </div>
-              {isPlainObject(item) ? Object.entries(item).map(([k, v]) => renderDynamicField(k, v, [...currentPath, idx])) : (
-                <input className="input-std" value={String(item ?? '')} onChange={(e) => setFieldAtPath([...currentPath, idx], e.target.value)} />
-              )}
-            </div>
-          ))}
-        </div>
-      );
-    }
-    if (isPlainObject(value)) {
-      return (
-        <div key={pathKey} className="border rounded-xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="font-bold text-sm">{key}</p>
-            <button type="button" className={`${smallBtn} bg-slate-100`} onClick={() => addObjectField(currentPath, value)}>+ Add field</button>
-          </div>
-          {Object.entries(value).map(([k, v]) => (
-            <div key={`${pathKey}.${k}`} className="relative pr-16">
-              {renderDynamicField(k, v, currentPath)}
-              <button type="button" className={`${smallBtn} bg-red-50 text-red-600 absolute top-0 right-0`} onClick={() => removeObjectField(currentPath, value, k)}>Remove</button>
-            </div>
-          ))}
-        </div>
-      );
-    }
-    const isLongText = typeof value === 'string' && value.length > 120;
-    const isBoolean = typeof value === 'boolean';
-    const showMediaPicker = typeof value === 'string' && isImageKey(key);
-    return (
-      <div key={pathKey}>
-        <label className="label">{key}</label>
-        {isBoolean ? (
-          <select className="input-std" value={String(value)} onChange={(e) => setFieldAtPath(currentPath, e.target.value === 'true')}>
-            <option value="true">Enabled</option>
-            <option value="false">Disabled</option>
-          </select>
-        ) : isLongText ? (
-          <RichTextEditor value={String(value ?? '')} onChange={(nextValue) => setFieldAtPath(currentPath, nextValue)} />
-        ) : (
-          <div className="flex items-center gap-2">
-            <input className="input-std" value={String(value ?? '')} onChange={(e) => setFieldAtPath(currentPath, e.target.value)} />
-            {showMediaPicker && (
-              <button type="button" className={`${smallBtn} bg-slate-100 shrink-0`} onClick={() => setMediaPickerPath(currentPath)}>Media</button>
-            )}
-          </div>
-        )}
-        {showMediaPicker && typeof value === 'string' && value.trim() && (
-          <img src={value} alt={key} className="mt-2 h-16 w-auto rounded-lg border object-cover" />
-        )}
-      </div>
-    );
   };
 
   useEffect(() => {
@@ -905,7 +1021,7 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                 </div>
               ) : (
                 <div className="bg-white rounded-[3rem] p-12 shadow-sm border border-gray-100">
-                  <form onSubmit={(e) => { e.preventDefault(); handleSaveCollegeSeo(); }} className="grid grid-cols-2 gap-8">
+                  <form onSubmit={(e) => { e.preventDefault(); handleSaveCollegePage(); }} className="grid grid-cols-2 gap-8">
                     
                     <div className="col-span-2 md:col-span-1">
                        <label className="label">College Name</label>
@@ -963,8 +1079,13 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                       <textarea rows={8} className="input-std json-editor font-mono text-xs" value={(collegeForm as any).structuredData || ''} onChange={e => setCollegeForm({ ...collegeForm, structuredData: e.target.value } as any)} spellCheck={false} />
                     </div>
 
+                    <div className="col-span-2 border-t border-gray-100 pt-6">
+                      <p className="text-xs text-gray-400 mb-4">Page content below is saved to the <span className="font-mono">dynamic_pages</span> record the public college page renders.</p>
+                      <PayloadFieldEditor value={payloadDraft} onChange={setPayloadDraft} />
+                    </div>
+
                     <button type="submit" className="col-span-2 py-5 bg-brand-gold text-white rounded-2xl font-black uppercase tracking-widest shadow-xl">
-                        {editingId ? 'Update College SEO' : 'Add College SEO'}
+                        {editingId ? 'Update College Page' : 'Add College Page'}
                     </button>
                   </form>
                 </div>
@@ -1136,39 +1257,13 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                         <textarea required rows={18} className="input-std json-editor font-mono text-xs" value={pageForm.payloadText} onChange={e => setPageForm({ ...pageForm, payloadText: e.target.value })} spellCheck={false} />
                       </div>
                     ) : (
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h3 className="text-lg font-black text-brand-blue">Content Fields</h3>
-                          <button type="button" className={`${smallBtn} bg-brand-blue text-white`} onClick={() => addObjectField([], payloadDraft || {})}>+ Add field</button>
-                        </div>
-                        {Object.keys(payloadDraft || {}).length === 0 ? (
-                          <p className="text-sm text-gray-500">No payload found yet. Add a field, use Sync Local Data, or switch on advanced mode to paste JSON once.</p>
-                        ) : Object.entries(payloadDraft).map(([key, value]) => (
-                          <div key={`root.${key}`} className="relative pr-16">
-                            {renderDynamicField(key, value)}
-                            <button type="button" className={`${smallBtn} bg-red-50 text-red-600 absolute top-0 right-0`} onClick={() => removeObjectField([], payloadDraft || {}, key)}>Remove</button>
-                          </div>
-                        ))}
-                      </div>
+                      <PayloadFieldEditor value={payloadDraft} onChange={setPayloadDraft} />
                     )}
-                    <div>
-                      <label className="label">Preview Payload</label>
-                      <pre className="bg-slate-900 text-slate-100 text-xs rounded-xl p-4 overflow-auto max-h-80">{JSON.stringify(payloadDraft, null, 2)}</pre>
-                    </div>
 
                     <button type="submit" className="w-full py-5 bg-brand-gold text-white rounded-2xl font-black uppercase tracking-widest shadow-xl">
                       {editingId ? 'Update Program Page' : 'Add Program Page'}
                     </button>
                   </form>
-                  <MediaPicker
-                    isOpen={mediaPickerPath !== null}
-                    onClose={() => setMediaPickerPath(null)}
-                    title="Select Image"
-                    onSelect={(file) => {
-                      if (mediaPickerPath) setFieldAtPath(mediaPickerPath, file.fileURL || file.data);
-                      setMediaPickerPath(null);
-                    }}
-                  />
                 </div>
               )}
             </div>
