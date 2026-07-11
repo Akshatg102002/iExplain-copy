@@ -2,10 +2,34 @@ import React, { useState } from "react";
 import { CollegeDetailData } from "../types";
 import { FaCheckCircle } from "react-icons/fa";
 import { LOGO_URL } from '../data.ts';
+import { sanitizeRichHtml, hasHtmlTags } from '../richText.ts';
 
 interface Props {
   data: CollegeDetailData;
 }
+
+/**
+ * Renders a rich-text field. Sanitized HTML is rendered via dangerouslySetInnerHTML
+ * (defense in depth — the stored value is never trusted). Legacy plain-text values
+ * (no HTML tags) keep the original newline→paragraph behavior so the seeded pages
+ * render unchanged.
+ */
+const RichText: React.FC<{ text?: string; className?: string }> = ({
+  text,
+  className = "mb-4 leading-relaxed text-justify",
+}) => {
+  if (!text) return null;
+  if (hasHtmlTags(text)) {
+    return <div className={`rich-content ${className}`} dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(text) }} />;
+  }
+  return (
+    <>
+      {text.split("\n\n").map((para, i) => (
+        <p key={i} className={className}>{para}</p>
+      ))}
+    </>
+  );
+};
 
 const CollegeDetailPage: React.FC<Props> = ({ data }) => {
   const [openFAQ, setOpenFAQ] = useState<number>(-1);
@@ -19,13 +43,6 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
   const benefitItems = Array.isArray(data.benefits?.items) ? data.benefits.items : [];
   const feeRows = Array.isArray(data.fees?.structure) ? data.fees.structure : [];
   const feeHeaders = feeRows.length > 0 ? Object.keys(feeRows[0]) : [];
-
-  const renderParagraphs = (text: string) =>
-    text.split("\n\n").map((para, i) => (
-      <p key={i} className="mb-4 leading-relaxed text-justify">
-        {para}
-      </p>
-    ));
 
   const IconList = ({ items, color = "text-green-500" }: any) => (
     <ul className="space-y-2">
@@ -75,7 +92,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
         </h1>
 
         {/* INTRO */}
-        {data.intro && <section>{renderParagraphs(data.intro.text)}</section>}
+        {data.intro && <section><RichText text={data.intro.text} /></section>}
 
         {/* OVERVIEW */}
         {data.quickOverview && (
@@ -116,9 +133,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
 
             {/* Intro */}
             {data.benefits.intro && (
-              <p className="mb-4 text-gray-700">
-                {data.benefits.intro}
-              </p>
+              <RichText text={data.benefits.intro} className="mb-4 text-gray-700" />
             )}
 
             {/* Inline heading + details (same style as your example) */}
@@ -143,9 +158,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
             </h2>
 
             {data.SyllabusIntro && (
-              <p className="mb-4 text-gray-700">
-                {data.SyllabusIntro}
-              </p>
+              <RichText text={data.SyllabusIntro} className="mb-4 text-gray-700" />
             )}
 
             <table className="w-full border border-collapse">
@@ -187,9 +200,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
             </h2>
 
             {data.intro && (
-              <p className="mb-4 text-gray-700">
-                {data.feesIntro}
-              </p>
+              <RichText text={data.feesIntro} className="mb-4 text-gray-700" />
             )}
 
             {feeRows.length > 0 ? (
@@ -229,9 +240,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
             </h2>
 
             {data.intro && (
-              <p className="mb-4 text-gray-700">
-                {data.durationIntro}
-              </p>
+              <RichText text={data.durationIntro} className="mb-4 text-gray-700" />
             )}
 
             <table className="w-full border">
@@ -265,7 +274,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
             <h2 className="text-2xl font-bold mb-3">
               Student Support at {collegeName}
             </h2>
-            {renderParagraphs(data.studentSupport)}
+            <RichText text={data.studentSupport} />
           </section>
         )}
 
@@ -276,11 +285,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
               Affiliation, Recognition & Achievements of {collegeName}
             </h2>
             <div className="space-y-4">
-              {data.recognition.split("\n\n").map((para, i) => (
-                <p key={i} className="text-gray-700 leading-relaxed">
-                  {para}
-                </p>
-              ))}
+              <RichText text={data.recognition} className="text-gray-700 leading-relaxed" />
             </div>
           </section>
         )}
@@ -292,11 +297,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
               Hostel & Accommodation at {collegeName}
             </h2>
             <div className="space-y-4">
-              {data.hostelFacilities.split("\n\n").map((para, i) => (
-                <p key={i} className="text-gray-700 leading-relaxed">
-                  {para}
-                </p>
-              ))}
+              <RichText text={data.hostelFacilities} className="text-gray-700 leading-relaxed" />
             </div>
           </section>
         )}
@@ -307,11 +308,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
               Student Life at {collegeName}
             </h2>
             <div className="space-y-4">
-              {data.studentLife.split("\n\n").map((para, i) => (
-                <p key={i} className="text-gray-700 leading-relaxed">
-                  {para}
-                </p>
-              ))}
+              <RichText text={data.studentLife} className="text-gray-700 leading-relaxed" />
             </div>
           </section>
         )}
@@ -360,9 +357,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
                 className="w-24 sm:w-28 h-auto object-contain rounded-md border border-gray-200 p-2 bg-white shadow-sm"
               />
 
-              <p className="text-center md:text-left leading-7 sm:leading-8">
-                {data.whyChooseUsIntro}
-              </p>
+              <RichText text={data.whyChooseUsIntro} className="text-center md:text-left leading-7 sm:leading-8" />
             </div>
 
             {/* KEEP YOUR POINTER SECTION EXACTLY SAME */}
@@ -384,9 +379,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
               </ul>
             </div>
 
-            <p className="mt-6 font-medium text-center md:text-left text-blue-800">
-              {data.whyChooseUsTagline}
-            </p>
+            <RichText text={data.whyChooseUsTagline} className="mt-6 font-medium text-center md:text-left text-blue-800" />
 
           </section>
         )}
@@ -420,7 +413,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
         {data.conclusion && (
           <section>
             <h2 className="text-2xl font-bold mb-3">Conclusion</h2>
-            {renderParagraphs(data.conclusion)}
+            <RichText text={data.conclusion} />
           </section>
         )}
 
@@ -440,7 +433,7 @@ const CollegeDetailPage: React.FC<Props> = ({ data }) => {
                   <span>{openFAQ === i ? "-" : "+"}</span>
                 </button>
                 {openFAQ === i && (
-                  <div className="p-3">{faq.answer}</div>
+                  <div className="p-3"><RichText text={faq.answer} className="" /></div>
                 )}
               </div>
             ))}

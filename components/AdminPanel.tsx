@@ -1,6 +1,7 @@
 
-import React, { useState, useEffect } from 'react';
-import { 
+import React, { useState, useEffect, useRef } from 'react';
+import { sanitizeRichHtml } from '../richText.ts';
+import {
   db,
   collection,
   getDocs,
@@ -82,6 +83,13 @@ const RichTextEditor: React.FC<{ value: string; onChange: (value: string) => voi
   const [showLinkUI, setShowLinkUI] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   const [openInNewTab, setOpenInNewTab] = useState(false);
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const forcePlainNextPaste = useRef(false);
+
+  // Store only sanitized HTML — Firestore never sees raw editor/clipboard markup.
+  const emitChange = () => {
+    if (editorRef.current) onChange(sanitizeRichHtml(editorRef.current.innerHTML));
+  };
 
   const applyLink = () => {
     const selection = window.getSelection();
@@ -89,18 +97,52 @@ const RichTextEditor: React.FC<{ value: string; onChange: (value: string) => voi
     const safeUrl = /^(https?:\/\/|\/)/i.test(linkUrl) ? linkUrl : `https://${linkUrl}`;
     const html = `<a href="${safeUrl}" ${openInNewTab ? 'target="_blank" rel="noopener noreferrer"' : ''}>${selection.toString()}</a>`;
     document.execCommand('insertHTML', false, html);
+    emitChange();
     setShowLinkUI(false);
     setLinkUrl('');
     setOpenInNewTab(false);
   };
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const html = e.clipboardData.getData('text/html');
+    const text = e.clipboardData.getData('text/plain');
+    if (forcePlainNextPaste.current || !html) {
+      document.execCommand('insertText', false, text);
+    } else {
+      // Never insert the raw clipboard payload — sanitize first.
+      document.execCommand('insertHTML', false, sanitizeRichHtml(html));
+    }
+    forcePlainNextPaste.current = false;
+    emitChange();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // Ctrl/Cmd+Shift+V -> next paste strips formatting.
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'v' || e.key === 'V')) {
+      forcePlainNextPaste.current = true;
+    }
+  };
+
+  const pasteAsPlainText = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      editorRef.current?.focus();
+      document.execCommand('insertText', false, text);
+      emitChange();
+    } catch {
+      alert('Clipboard read was blocked by the browser. Use Ctrl+Shift+V to paste as plain text.');
+    }
+  };
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="px-3 py-1 text-xs rounded-lg bg-slate-100 font-bold" onClick={() => document.execCommand('bold')}>Bold</button>
-        <button type="button" className="px-3 py-1 text-xs rounded-lg bg-slate-100 font-bold" onClick={() => document.execCommand('italic')}>Italic</button>
+        <button type="button" className="px-3 py-1 text-xs rounded-lg bg-slate-100 font-bold" onClick={() => { document.execCommand('bold'); emitChange(); }}>Bold</button>
+        <button type="button" className="px-3 py-1 text-xs rounded-lg bg-slate-100 font-bold" onClick={() => { document.execCommand('italic'); emitChange(); }}>Italic</button>
         <button type="button" className="px-3 py-1 text-xs rounded-lg bg-slate-100 font-bold" onClick={() => setShowLinkUI((prev) => !prev)}>Link</button>
-        <button type="button" className="px-3 py-1 text-xs rounded-lg bg-slate-100 font-bold" onClick={() => document.execCommand('unlink')}>Unlink</button>
+        <button type="button" className="px-3 py-1 text-xs rounded-lg bg-slate-100 font-bold" onClick={() => { document.execCommand('unlink'); emitChange(); }}>Unlink</button>
+        <button type="button" className="px-3 py-1 text-xs rounded-lg bg-slate-100 font-bold" onClick={pasteAsPlainText} title="Paste clipboard contents without formatting">Paste as plain text</button>
       </div>
       {showLinkUI && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
@@ -109,7 +151,7 @@ const RichTextEditor: React.FC<{ value: string; onChange: (value: string) => voi
           <button type="button" className="px-3 py-2 text-xs rounded-lg bg-brand-blue text-white font-bold" onClick={applyLink}>Apply</button>
         </div>
       )}
-      <div className="input-std rich-editor" style={{ minHeight }} contentEditable suppressContentEditableWarning onInput={(e) => onChange((e.target as HTMLDivElement).innerHTML)} dangerouslySetInnerHTML={{ __html: value || '' }} />
+      <div ref={editorRef} className="input-std rich-editor rich-content" style={{ minHeight }} contentEditable suppressContentEditableWarning onInput={emitChange} onPaste={handlePaste} onKeyDown={handleKeyDown} dangerouslySetInnerHTML={{ __html: value || '' }} />
     </div>
   );
 };
