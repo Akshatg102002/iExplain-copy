@@ -79,6 +79,23 @@ const makeEmptyLike = (sample: any): any => {
 const IMAGE_KEY_RE = /(image|img|photo|thumbnail|thumb|avatar|logo|banner|hero)/i;
 const isImageKey = (key: string) => IMAGE_KEY_RE.test(String(key));
 
+// Debounce a fast-changing value (e.g. a search input).
+const useDebouncedValue = <T,>(value: T, delay = 200): T => {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timeout);
+  }, [value, delay]);
+  return debounced;
+};
+
+// Case-insensitive substring match of `query` across the given fields of `item`.
+const matchesQuery = (item: any, query: string, fields: string[]) => {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return fields.some((f) => String(item?.[f] ?? '').toLowerCase().includes(q));
+};
+
 const RichTextEditor: React.FC<{ value: string; onChange: (value: string) => void; minHeight?: number }> = ({ value, onChange, minHeight = 130 }) => {
   const [showLinkUI, setShowLinkUI] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
@@ -163,6 +180,47 @@ const smallBtn = 'px-2.5 py-1 text-[11px] rounded-lg font-bold transition-colors
 const isWideField = (value: any) =>
   Array.isArray(value) || isPlainObject(value) || (typeof value === 'string' && value.length > 120);
 
+// Canonical top-level section order, derived from CollegeDetailPage.tsx JSX
+// (top-to-bottom). Keys not listed here are appended in their existing order so
+// nothing is ever hidden.
+const SECTION_ORDER = [
+  'title', 'coursetype', 'heroImage', 'heroImageMobile',
+  'intro', 'quickOverview', 'benefits',
+  'SyllabusIntro', 'syllabus', 'feesIntro', 'fees', 'durationIntro', 'duration',
+  'studentSupport', 'recognition', 'hostelFacilities', 'studentLife',
+  'whyChooseUsIntro', 'whyChooseUs', 'whyChooseUsTagline',
+  'documents', 'conclusion', 'faqs', 'seo', 'slug',
+];
+
+// Human-readable headings matching what the owner sees on the live page.
+const SECTION_LABELS: Record<string, string> = {
+  title: 'Title', coursetype: 'Course Type',
+  heroImage: 'Hero Image', heroImageMobile: 'Hero Image (Mobile)',
+  intro: 'Introduction', quickOverview: 'Quick Overview',
+  benefits: 'Why Choose This University', SyllabusIntro: 'Syllabus Intro',
+  syllabus: 'Syllabus', feesIntro: 'Fees Intro', fees: 'Fees',
+  durationIntro: 'Duration Intro', duration: 'Duration',
+  studentSupport: 'Student Support', recognition: 'Affiliation & Recognition',
+  hostelFacilities: 'Hostel & Accommodation', studentLife: 'Student Life',
+  whyChooseUsIntro: 'Why Choose iExplain — Intro',
+  whyChooseUs: 'Why Choose iExplain — Points',
+  whyChooseUsTagline: 'Why Choose iExplain — Tagline',
+  documents: 'Documents Required', conclusion: 'Conclusion', faqs: 'FAQs',
+  seo: 'SEO', slug: 'Slug',
+};
+
+const getSectionLabel = (key: string) => SECTION_LABELS[key] || key;
+
+// Order top-level entries by the canonical section order; unknown keys keep
+// their original relative order and are appended at the end (stable sort).
+const orderTopLevelEntries = (payload: Record<string, any>): [string, any][] => {
+  const rank = (k: string) => {
+    const i = SECTION_ORDER.indexOf(k);
+    return i === -1 ? SECTION_ORDER.length : i;
+  };
+  return Object.entries(payload || {}).sort((a, b) => rank(a[0]) - rank(b[0]));
+};
+
 /**
  * Reusable recursive editor for a CollegeDetailData-shaped payload. Controlled
  * via `value` / `onChange`. Handles arbitrary keys generically — arrays get
@@ -174,6 +232,7 @@ export const PayloadFieldEditor: React.FC<{ value: any; onChange: (next: any) =>
   const payload = value || {};
   const [mediaPickerPath, setMediaPickerPath] = useState<(string | number)[] | null>(null);
   const [showJson, setShowJson] = useState(false);
+  const [fieldSearch, setFieldSearch] = useState('');
 
   const setFieldAtPath = (path: (string | number)[], val: any) => onChange(setByPath(payload, path, val));
 
@@ -215,14 +274,15 @@ export const PayloadFieldEditor: React.FC<{ value: any; onChange: (next: any) =>
     }
   };
 
-  const renderDynamicField = (key: string, fieldValue: any, path: (string | number)[] = []) => {
+  const renderDynamicField = (key: string, fieldValue: any, path: (string | number)[] = [], displayLabel?: string) => {
     const currentPath = [...path, key];
     const pathKey = currentPath.join('.');
+    const shownLabel = displayLabel || key;
     if (Array.isArray(fieldValue)) {
       return (
         <div key={pathKey} className="border rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <p className="font-bold text-sm">{key} <span className="text-gray-400 font-medium">({fieldValue.length})</span></p>
+            <p className="font-bold text-sm">{shownLabel} <span className="text-gray-400 font-medium">({fieldValue.length})</span></p>
             <button type="button" className={`${smallBtn} bg-brand-blue text-white`} onClick={() => addArrayItem(currentPath, fieldValue)}>+ Add item</button>
           </div>
           {fieldValue.map((item, idx) => (
@@ -247,7 +307,7 @@ export const PayloadFieldEditor: React.FC<{ value: any; onChange: (next: any) =>
       return (
         <div key={pathKey} className="border rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <p className="font-bold text-sm">{key}</p>
+            <p className="font-bold text-sm">{shownLabel}</p>
             <button type="button" className={`${smallBtn} bg-slate-100`} onClick={() => addObjectField(currentPath, fieldValue)}>+ Add field</button>
           </div>
           {Object.entries(fieldValue).map(([k, v]) => (
@@ -264,7 +324,7 @@ export const PayloadFieldEditor: React.FC<{ value: any; onChange: (next: any) =>
     const showMediaPicker = typeof fieldValue === 'string' && isImageKey(key);
     return (
       <div key={pathKey}>
-        <label className="label">{key}</label>
+        <label className="label">{shownLabel}</label>
         {isBoolean ? (
           <select className="input-std" value={String(fieldValue)} onChange={(e) => setFieldAtPath(currentPath, e.target.value === 'true')}>
             <option value="true">Enabled</option>
@@ -287,7 +347,11 @@ export const PayloadFieldEditor: React.FC<{ value: any; onChange: (next: any) =>
     );
   };
 
-  const entries = Object.entries(payload);
+  const orderedEntries = orderTopLevelEntries(payload);
+  const query = fieldSearch.trim().toLowerCase();
+  const visibleEntries = query
+    ? orderedEntries.filter(([key]) => key.toLowerCase().includes(query) || getSectionLabel(key).toLowerCase().includes(query))
+    : orderedEntries;
 
   return (
     <div className="space-y-4">
@@ -295,19 +359,37 @@ export const PayloadFieldEditor: React.FC<{ value: any; onChange: (next: any) =>
         <h3 className="text-lg font-black text-brand-blue">Content Fields</h3>
         <button type="button" className={`${smallBtn} bg-brand-blue text-white`} onClick={() => addObjectField([], payload)}>+ Add field</button>
       </div>
-      {entries.length === 0 ? (
+      {orderedEntries.length === 0 ? (
         <p className="text-sm text-gray-500">No content found yet. Add a field, use Sync Local Data, or paste JSON in the raw view below.</p>
       ) : (
-        <div className="max-h-[70vh] overflow-y-auto pr-2">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {entries.map(([key, val]) => (
-              <div key={`root.${key}`} className={`relative pr-16 ${isWideField(val) ? 'lg:col-span-2' : ''}`}>
-                {renderDynamicField(key, val)}
-                <button type="button" className={`${smallBtn} bg-red-50 text-red-600 absolute top-0 right-0`} onClick={() => removeObjectField([], payload, key)}>Remove</button>
-              </div>
-            ))}
+        <>
+          <div className="flex items-center gap-3">
+            <input
+              type="text"
+              className="input-std"
+              placeholder="Search sections (e.g. syllabus, fees, FAQ)…"
+              value={fieldSearch}
+              onChange={(e) => setFieldSearch(e.target.value)}
+            />
+            {query && (
+              <span className="text-xs text-gray-500 whitespace-nowrap">{visibleEntries.length} match{visibleEntries.length === 1 ? '' : 'es'}</span>
+            )}
           </div>
-        </div>
+          {visibleEntries.length === 0 ? (
+            <p className="text-sm text-gray-500">No sections match “{fieldSearch}”.</p>
+          ) : (
+            <div className="max-h-[70vh] overflow-y-auto pr-2">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {visibleEntries.map(([key, val]) => (
+                  <div key={`root.${key}`} className={`relative pr-16 ${isWideField(val) ? 'lg:col-span-2' : ''}`}>
+                    {renderDynamicField(key, val, [], getSectionLabel(key))}
+                    <button type="button" className={`${smallBtn} bg-red-50 text-red-600 absolute top-0 right-0`} onClick={() => removeObjectField([], payload, key)}>Remove</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       <div className="rounded-xl border border-slate-200">
@@ -411,6 +493,14 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   // Category to write onto the college's dynamic_pages doc (the site renders
   // college content only when this is 'Colleges').
   const [collegePageCategory, setCollegePageCategory] = useState<string>('Colleges');
+
+  // Live search for the Colleges + Program Pages list views (debounced).
+  const [collegeSearch, setCollegeSearch] = useState('');
+  const [pageSearch, setPageSearch] = useState('');
+  const collegeQuery = useDebouncedValue(collegeSearch, 200);
+  const pageQuery = useDebouncedValue(pageSearch, 200);
+  const filteredColleges = colleges.filter((c) => matchesQuery(c, collegeQuery, ['name', 'slug', 'category']));
+  const filteredPages = pages.filter((p) => matchesQuery(p, pageQuery, ['title', 'name', 'slug', 'category']));
 
   // Flatten countries for dropdown
   const allCountries = [...FOOTER_COLLEGES.mbbs.map(c => c.country), ...FOOTER_COLLEGES.study.map(c => c.country)];
@@ -1023,6 +1113,11 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
               </div>
 
               {viewMode === 'list' ? (
+                <>
+                <div className="mb-4 flex items-center gap-3">
+                  <input type="text" className="input-std max-w-md" placeholder="Search colleges by name, slug, or category…" value={collegeSearch} onChange={e => setCollegeSearch(e.target.value)} />
+                  <span className="text-xs text-gray-500 whitespace-nowrap">{filteredColleges.length} of {colleges.length}</span>
+                </div>
                 <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
                   <table className="w-full text-left">
                     <thead className="bg-gray-50 border-b border-gray-100">
@@ -1035,7 +1130,7 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
-                      {colleges.map(c => (
+                      {filteredColleges.map(c => (
                         <tr key={c.id} className="hover:bg-gray-50/50">
                           <td className="px-8 py-5 text-sm font-bold text-brand-blue">{c.name}</td>
                           <td className="px-8 py-5 text-sm font-medium text-gray-500">{c.country}</td>
@@ -1057,10 +1152,11 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                           </td>
                         </tr>
                       ))}
-                      {colleges.length === 0 && <tr><td colSpan={5} className="px-8 py-8 text-center text-gray-400 text-sm">No colleges found.</td></tr>}
+                      {filteredColleges.length === 0 && <tr><td colSpan={5} className="px-8 py-8 text-center text-gray-400 text-sm">{colleges.length === 0 ? 'No colleges found.' : `No colleges match “${collegeSearch}”.`}</td></tr>}
                     </tbody>
                   </table>
                 </div>
+                </>
               ) : (
                 <div className="bg-white rounded-[3rem] p-12 shadow-sm border border-gray-100">
                   <form onSubmit={(e) => { e.preventDefault(); handleSaveCollegePage(); }} className="grid grid-cols-2 gap-8">
@@ -1174,6 +1270,11 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
               </div>
 
               {viewMode === 'list' ? (
+                <>
+                <div className="mb-4 flex items-center gap-3">
+                  <input type="text" className="input-std max-w-md" placeholder="Search pages by title, slug, or category…" value={pageSearch} onChange={e => setPageSearch(e.target.value)} />
+                  <span className="text-xs text-gray-500 whitespace-nowrap">{filteredPages.length} of {pages.length}</span>
+                </div>
                 <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
                   <table className="w-full text-left">
                     <thead className="bg-gray-50 border-b border-gray-100">
@@ -1186,7 +1287,7 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
-                      {pages.map(p => (
+                      {filteredPages.map(p => (
                         <tr key={p.id} className="hover:bg-gray-50/50">
                           <td className="px-8 py-5 text-sm font-bold text-brand-blue">{p.title || 'Untitled'}</td>
                           <td className="px-8 py-5 text-sm font-medium text-gray-500">/{p.slug}</td>
@@ -1208,10 +1309,11 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                           </td>
                         </tr>
                       ))}
-                      {pages.length === 0 && <tr><td colSpan={5} className="px-8 py-8 text-center text-gray-400 text-sm">No program pages found.</td></tr>}
+                      {filteredPages.length === 0 && <tr><td colSpan={5} className="px-8 py-8 text-center text-gray-400 text-sm">{pages.length === 0 ? 'No program pages found.' : `No pages match “${pageSearch}”.`}</td></tr>}
                     </tbody>
                   </table>
                 </div>
+                </>
               ) : (
                 <div className="bg-white rounded-[2.5rem] p-12 shadow-sm border border-gray-100">
                   <form onSubmit={(e) => { e.preventDefault(); handleSavePage(); }} className="space-y-6">
