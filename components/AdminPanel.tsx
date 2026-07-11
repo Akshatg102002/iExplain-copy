@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { sanitizeRichHtml } from '../richText.ts';
+import { sanitizeRichHtml, sanitizePayloadDeep } from '../richText.ts';
 import {
   db,
   collection,
@@ -721,19 +721,24 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   };
 
   async function handleSyncAllSiteData() {
+    // Firestore is now the CMS/source of truth, so Sync must never clobber
+    // owner-edited pages. It only IMPORTS static pages that don't exist in
+    // dynamic_pages yet; existing docs are left untouched. New docs are
+    // whole-replaced (not merged) and sanitized so no legacy markup is written.
+    if (!window.confirm(
+      'Import missing static pages into dynamic_pages?\n\n'
+      + 'This only creates pages that don\'t exist yet — it will NOT overwrite '
+      + 'any page you have already edited. New pages are sanitized on import.'
+    )) return;
+
     setLoading(true);
     try {
       const remoteExisting = await getDocs(collection(db, 'dynamic_pages'));
-      const existingBySlug = new Map<string, any>();
+      const existingSlugs = new Set<string>();
       remoteExisting.forEach((snapshot) => {
         const data = snapshot.data();
         const docSlug = data?.slug || snapshot.id;
-        if (docSlug) {
-          existingBySlug.set(docSlug, {
-            payload: data?.payload || {},
-            seo: data?.payload?.seo || data?.seo || null
-          });
-        }
+        if (docSlug) existingSlugs.add(docSlug);
       });
 
       const getIntroText = (intro: any) => {
@@ -791,38 +796,48 @@ const AdminPanel: React.FC<{ onExit: () => void }> = ({ onExit }) => {
         ...toEntries(INDIA_COURSES_DETAILED, 'Study in India', (slug, payload) => payload?.title || slug.replace(/-/g, ' '), (slug) => `study-india-${slug}`),
         ...toEntries(MBBS_IN_INDIA_DETAILS, 'MBBS in India', (slug, payload) => payload?.title || payload?.name || slug.replace(/-/g, ' '), (slug, payload) => `mbbs-india-${payload?.slug || slug}`),
         ...toEntries(ENTRANCE_EXAM_DETAILS, 'Entrance Exams', (slug, payload) => payload?.title || slug.replace(/-/g, ' '), (slug) => `exams-${slug}`),
-        ...toEntries(STRUCTURED_COLLEGE_DETAILS, 'Colleges'),
-        ...toEntries(STUDY_ABROAD_COLLEGE_DETAILS, 'Colleges'),
+        // College datasets last, richest last: on a slug collision the deduped
+        // Map keeps the LAST entry, so the structured collegeData.ts payload
+        // wins over the sparse legacy data.ts placeholders.
         ...toEntries(LEGACY_COLLEGE_DETAILS, 'Colleges'),
+        ...toEntries(STUDY_ABROAD_COLLEGE_DETAILS, 'Colleges'),
+        ...toEntries(STRUCTURED_COLLEGE_DETAILS, 'Colleges'),
       ];
 
       const uniqueEntries = Array.from(new Map(rawEntries.map((entry) => [entry.slug, entry])).values());
+      // Only import pages that don't exist yet — never overwrite owner edits.
+      const newEntries = uniqueEntries.filter((entry) => !existingSlugs.has(entry.slug));
 
       await Promise.all(
-        uniqueEntries.map((entry) => {
-          const existing = existingBySlug.get(entry.slug);
-          const seo = existing?.seo && hasSeoConfigured(existing.seo) ? existing.seo : buildDefaultSeo(entry);
+        newEntries.map((entry) => {
+          // Sanitize static content on import so no legacy markup is written.
+          const cleanPayload = sanitizePayloadDeep(entry.payload);
+          const seo = buildDefaultSeo({ slug: entry.slug, title: entry.title, payload: cleanPayload });
           return setDoc(
             doc(db, 'dynamic_pages', entry.slug.replace(/\//g, '__')),
             {
               slug: entry.slug,
               title: entry.title,
               category: entry.category,
-              payload: {
-                ...(existing?.payload || {}),
-                ...entry.payload,
-                seo
-              },
+              payload: { ...cleanPayload, seo },
               seo,
+              source: 'sync',
               updatedAt: serverTimestamp()
-            },
-            { merge: true }
+            }
+            // Whole-document replace (no merge): the doc is new, so this writes a
+            // clean, self-consistent payload with no stale keys.
           );
         })
       );
 
       await fetchData();
-      alert(`Synced ${uniqueEntries.length} records to dynamic_pages. Programs: ${uniqueEntries.filter((entry) => entry.category !== 'Colleges').length}, Colleges: ${uniqueEntries.filter((entry) => entry.category === 'Colleges').length}.`);
+      const skipped = uniqueEntries.length - newEntries.length;
+      alert(
+        `Imported ${newEntries.length} new page${newEntries.length === 1 ? '' : 's'} into dynamic_pages `
+        + `(Programs: ${newEntries.filter((e) => e.category !== 'Colleges').length}, `
+        + `Colleges: ${newEntries.filter((e) => e.category === 'Colleges').length}).\n`
+        + `Skipped ${skipped} existing page${skipped === 1 ? '' : 's'} (left untouched to preserve edits).`
+      );
     } catch (err) {
       console.error('Sync all site data failed:', err);
       alert('Failed to sync all site data.');

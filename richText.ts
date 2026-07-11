@@ -61,3 +61,19 @@ export const stripToPlainText = (html: string): string => {
   if (!html || typeof html !== 'string') return '';
   return DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
 };
+
+/**
+ * Recursively sanitize every HTML-bearing string in a payload (objects/arrays
+ * walked). Used when importing static content into Firestore so no unsanitized
+ * markup is ever written. Plain-text values are left untouched.
+ */
+export const sanitizePayloadDeep = (value: any): any => {
+  if (typeof value === 'string') return hasHtmlTags(value) ? sanitizeRichHtml(value) : value;
+  if (Array.isArray(value)) return value.map(sanitizePayloadDeep);
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = sanitizePayloadDeep(v);
+    return out;
+  }
+  return value;
+};
