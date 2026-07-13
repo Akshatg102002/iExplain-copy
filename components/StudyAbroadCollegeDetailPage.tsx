@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { StudyAbroadCollegeDetailData } from "../types";
 import { LOGO_URL } from "../data";
 import { FaArrowRight, FaChevronDown, FaChevronUp } from "react-icons/fa";
+import RichText from './RichText.tsx';
 
 interface Props {
   data: StudyAbroadCollegeDetailData;
@@ -37,9 +38,7 @@ const StudyAbroadCollegeDetailPage: React.FC<Props> = ({ data }) => {
           <h2 className="text-2xl font-bold mb-3 text-center">
             {data.title}
           </h2>
-          <p className="text-justify whitespace-pre-line">
-            {data.intro.text}
-          </p>
+          <RichText text={data.intro.text} className="text-justify whitespace-pre-line" />
         </section>
 
         {/* QUICK OVERVIEW */}
@@ -59,7 +58,7 @@ const StudyAbroadCollegeDetailPage: React.FC<Props> = ({ data }) => {
           <h2 className="text-2xl font-bold mb-3">
             Why Choose {data.title}?
           </h2>
-          <p className="mb-3">{data.benefits.intro}</p>
+          <RichText text={data.benefits.intro} className="mb-3" />
           <ul className="space-y-2">
             {data.benefits.items.map((item, i) => (
               <li key={i} className="flex gap-2">
@@ -233,7 +232,7 @@ const StudyAbroadCollegeDetailPage: React.FC<Props> = ({ data }) => {
           <h2 className="text-2xl font-bold mb-3">
             Student Support Services
           </h2>
-          <p className="whitespace-pre-line">{data.studentSupport}</p>
+          <RichText text={data.studentSupport} className="whitespace-pre-line" />
         </section>
 
         {/* HOSTEL */}
@@ -267,7 +266,7 @@ const StudyAbroadCollegeDetailPage: React.FC<Props> = ({ data }) => {
           </h2>
           <div className="flex gap-4 mb-4 items-center">
             <img src={LOGO_URL} alt="iExplain Education logo" className="w-20" />
-            <p>{data.whyChooseUsIntro}</p>
+            <RichText text={data.whyChooseUsIntro} className="" />
           </div>
           {/* Fixed: whyChooseUs items are plain strings — render with arrow icons for visual consistency */}
           <ul className="space-y-2">
@@ -283,7 +282,7 @@ const StudyAbroadCollegeDetailPage: React.FC<Props> = ({ data }) => {
         {/* CONCLUSION */}
         <section>
           <h2 className="text-2xl font-bold mb-3">Conclusion</h2>
-          <p className="whitespace-pre-line">{data.conclusion}</p>
+          <RichText text={data.conclusion} className="whitespace-pre-line" />
         </section>
 
         {/* FAQ */}
@@ -306,7 +305,7 @@ const StudyAbroadCollegeDetailPage: React.FC<Props> = ({ data }) => {
               </button>
               {openFAQ === i && (
                 <div className="p-3 bg-white border-t">
-                  {faq.answer}
+                  <RichText text={faq.answer} className="" />
                 </div>
               )}
             </div>

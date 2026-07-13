@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StudyIndiaDetailData } from '../types.ts';
 import ContactForm from './ContactForm.tsx';
 import { useNavigate } from 'react-router-dom';
+import RichText from './RichText.tsx';
 
 interface StudyIndiaDetailPageProps {
    data: StudyIndiaDetailData;
@@ -110,9 +111,7 @@ const StudyIndiaDetailPage: React.FC<StudyIndiaDetailPageProps> = ({ data }) => 
                <div className="bg-[#022c4a] rounded-[2rem] p-10 md:p-16 text-white shadow-xl relative overflow-hidden">
                   <h3 className="text-2xl font-black mb-4 text-center">{data.why.title}</h3>
                   {data.why.description && (
-                     <p className="text-sm text-white/70 text-center mb-10 max-w-3xl mx-auto leading-relaxed">
-                        {data.why.description}
-                     </p>
+                     <RichText text={data.why.description} className="text-sm text-white/70 text-center mb-10 max-w-3xl mx-auto leading-relaxed" />
                   )}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-10">
                      {data.why.points.map((point, idx) => (
@@ -135,9 +134,7 @@ const StudyIndiaDetailPage: React.FC<StudyIndiaDetailPageProps> = ({ data }) => 
                <div className="bg-[#022c4a] rounded-[2rem] p-10 md:p-16 text-white shadow-xl relative overflow-hidden">
                   <h3 className="text-2xl font-black mb-4 text-center">{data.whatIs.title}</h3>
                   {data.whatIs.description && (
-                     <p className="text-sm text-white/70 text-center mb-10 max-w-3xl mx-auto leading-relaxed">
-                        {data.whatIs.description}
-                     </p>
+                     <RichText text={data.whatIs.description} className="text-sm text-white/70 text-center mb-10 max-w-3xl mx-auto leading-relaxed" />
                   )}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-10">
                      {data.whatIs.points.map((point, idx) => (
@@ -242,9 +239,7 @@ const StudyIndiaDetailPage: React.FC<StudyIndiaDetailPageProps> = ({ data }) => 
                      {data.curriculum.title}
                   </h3>
                   {data.curriculum.description && (
-                     <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed mb-8 mt-2">
-                        {data.curriculum.description}
-                     </p>
+                     <RichText text={data.curriculum.description} className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed mb-8 mt-2" />
                   )}
 
                   {/* Phases */}
@@ -374,9 +369,7 @@ const StudyIndiaDetailPage: React.FC<StudyIndiaDetailPageProps> = ({ data }) => 
                      {data.topColleges.title}
                   </h3>
                   {data.topColleges.description && (
-                     <p className="text-center text-gray-500 dark:text-gray-400 text-sm mb-10">
-                        {data.topColleges.description}
-                     </p>
+                     <RichText text={data.topColleges.description} className="text-center text-gray-500 dark:text-gray-400 text-sm mb-10" />
                   )}
 
                   {/* MBBS: state-wise tables */}
@@ -463,9 +456,7 @@ const StudyIndiaDetailPage: React.FC<StudyIndiaDetailPageProps> = ({ data }) => 
                      {data.careerScope.title}
                   </h3>
                   {data.careerScope.description && (
-                     <p className="text-sm text-gray-600 dark:text-gray-400 text-center mb-10 max-w-3xl mx-auto leading-relaxed">
-                        {data.careerScope.description}
-                     </p>
+                     <RichText text={data.careerScope.description} className="text-sm text-gray-600 dark:text-gray-400 text-center mb-10 max-w-3xl mx-auto leading-relaxed" />
                   )}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                      {data.careerScope.paths.map((path, idx) => (
@@ -490,9 +481,7 @@ const StudyIndiaDetailPage: React.FC<StudyIndiaDetailPageProps> = ({ data }) => 
                      {data.advantages.title}
                   </h3>
                   {data.advantages.description && (
-                     <p className="text-sm text-gray-700 dark:text-gray-300 text-center mb-8 max-w-3xl mx-auto leading-relaxed">
-                        {data.advantages.description}
-                     </p>
+                     <RichText text={data.advantages.description} className="text-sm text-gray-700 dark:text-gray-300 text-center mb-8 max-w-3xl mx-auto leading-relaxed" />
                   )}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                      {data.advantages.points.map((point, idx) => (
@@ -515,9 +504,7 @@ const StudyIndiaDetailPage: React.FC<StudyIndiaDetailPageProps> = ({ data }) => 
                      {data.whyIExplain.title}
                   </h3>
                   {data.whyIExplain.description && (
-                     <p className="text-sm text-gray-600 dark:text-gray-400 text-center mb-10 max-w-3xl mx-auto leading-relaxed">
-                        {data.whyIExplain.description}
-                     </p>
+                     <RichText text={data.whyIExplain.description} className="text-sm text-gray-600 dark:text-gray-400 text-center mb-10 max-w-3xl mx-auto leading-relaxed" />
                   )}
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                      {data.whyIExplain.points.map((point, idx) => (
@@ -558,9 +545,7 @@ const StudyIndiaDetailPage: React.FC<StudyIndiaDetailPageProps> = ({ data }) => 
                            </button>
                            {openFaq === idx && (
                               <div className="px-6 py-5 bg-gray-50 dark:bg-slate-800/60 border-t border-gray-200 dark:border-slate-700">
-                                 <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed font-medium">
-                                    {faq.answer}
-                                 </p>
+                                 <RichText text={faq.answer} className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed font-medium" />
                               </div>
                            )}
                         </div>

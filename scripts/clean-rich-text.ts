@@ -18,7 +18,7 @@ const APPLY = process.argv.includes('--apply');
 // <font>, <span>/<div> wrappers, or inline style/class/id/dir. Clean allowlisted
 // HTML (<p>, <br>, <strong>, <a>, …) is left untouched so we don't churn docs
 // whose markup is already fine.
-const CORRUPTION_RE = /(<font\b|docs-internal-guid|style\s*=|class\s*=|\bid\s*=|\bdir\s*=|<span\b|<div\b|<o:p|mso-|face\s*=|<meta\b|<style\b|<script\b)/i;
+const CORRUPTION_RE = /(<font\b|docs-internal-guid|style\s*=|class\s*=|\bid\s*=|\bdir\s*=|aria-|<span\b|<div\b|<o:p|mso-|face\s*=|color\s*:|<meta\b|<style\b|<script\b)/i;
 
 type Change = { path: string; before: string; after: string };
 

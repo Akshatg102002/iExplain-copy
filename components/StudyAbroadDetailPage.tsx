@@ -3,6 +3,7 @@ import { StudyAbroadDetailData } from "../types";
 import { LOGO_URL } from '../data.ts';
 import WhyChooseSection from "./WhyChooseSection";
 import KnowYourDestination from "./KnowYourDestination";
+import RichText from './RichText.tsx';
 
 import {
   FaBookOpen,
@@ -75,10 +76,7 @@ const StudyAbroadDetailPage: React.FC<StudyAbroadDetailPageProps> = ({ data }) =
           <h2 className="text-2xl font-bold mb-3 text-center">
             Study in {country}
           </h2>
-          <p
-            className="text-justify"
-            dangerouslySetInnerHTML={{ __html: data.intro.text }}
-          />
+          <RichText text={data.intro.text} className="text-justify" />
         </section>
 
         {/* Why Study */}
@@ -394,9 +392,7 @@ const StudyAbroadDetailPage: React.FC<StudyAbroadDetailPageProps> = ({ data }) =
               className="w-24 sm:w-28 h-auto object-contain rounded-md border border-gray-200 p-2 bg-white shadow-sm"
             />
 
-            <p className="text-center md:text-left leading-7 sm:leading-8">
-              {data.whyChooseUsIntro}
-            </p>
+            <RichText text={data.whyChooseUsIntro} className="text-center md:text-left leading-7 sm:leading-8" />
           </div>
 
           {/* Points */}
@@ -421,9 +417,7 @@ const StudyAbroadDetailPage: React.FC<StudyAbroadDetailPageProps> = ({ data }) =
           </div>
 
           {/* Tagline */}
-          <p className="mt-6 font-medium text-center md:text-left text-blue-800">
-            {data.whyChooseUsTagline}
-          </p>
+          <RichText text={data.whyChooseUsTagline} className="mt-6 font-medium text-center md:text-left text-blue-800" />
 
         </section>
 
@@ -436,7 +430,7 @@ const StudyAbroadDetailPage: React.FC<StudyAbroadDetailPageProps> = ({ data }) =
               Life &amp; Career After Studying in {country}
             </h2>
 
-            <p className="mb-3 text-justify">{data.lifeAndCareer.description}</p>
+            <RichText text={data.lifeAndCareer.description} className="mb-3 text-justify" />
 
             <ul className="space-y-2">
               {data.lifeAndCareer.points.map((point, i) => (
@@ -470,7 +464,7 @@ const StudyAbroadDetailPage: React.FC<StudyAbroadDetailPageProps> = ({ data }) =
                   className={`px-4 overflow-hidden transition-all duration-300 ${openFAQ === i ? "max-h-40 py-3" : "max-h-0"
                     }`}
                 >
-                  <p>{faq.answer}</p>
+                  <RichText text={faq.answer} className="" />
                 </div>
               </div>
             ))}

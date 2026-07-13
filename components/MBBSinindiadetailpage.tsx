@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { 
-  ArrowRight, 
-  ChevronDown, 
-  ChevronUp 
+import RichText from './RichText.tsx';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 // This component assumes data is passed via props.
@@ -32,7 +33,7 @@ const MBBSinindiadetailpage = ({ data }) => {
         {/* Updated Heading: Overview of MBBS in Uttar Pradesh */}
         <section>
           <h2 className="text-2xl font-bold mb-3 text-center">{data.title}</h2>
-          <p className="text-justify whitespace-pre-line">{data.intro.text}</p>
+          <RichText text={data.intro.text} className="text-justify whitespace-pre-line" />
         </section>
 
         {/* Updated Heading: Parameter Details (Table Title) */}
@@ -50,7 +51,7 @@ const MBBSinindiadetailpage = ({ data }) => {
         {/* Updated Heading: Why Choose Uttar Pradesh for MBBS in 2026? */}
         <section>
           <h2 className="text-2xl font-bold mb-3">Why Choose {data.title.includes('in') ? data.title.split('in')[1].trim() : 'Uttar Pradesh'} for MBBS in 2026?</h2>
-          <p className="mb-3 italic">{data.benefits.intro}</p>
+          <RichText text={data.benefits.intro} className="mb-3 italic" />
           <ul className="space-y-2">
             {data.benefits.items.map((item, i) => (
               <li key={i} className="flex gap-2">
@@ -67,7 +68,7 @@ const MBBSinindiadetailpage = ({ data }) => {
         {data.syllabus && (
           <section>
             <h2 className="text-2xl font-bold mb-3">{data.title} – Syllabus</h2>
-            {data.SyllabusIntro && <p className="mb-3">{data.SyllabusIntro}</p>}
+            {data.SyllabusIntro && <RichText text={data.SyllabusIntro} className="mb-3" />}
             <div className="overflow-x-auto">
               <table className="w-full border">
                 <thead>
@@ -99,7 +100,7 @@ const MBBSinindiadetailpage = ({ data }) => {
         {data.internship && (
           <section>
             <h2 className="text-2xl font-bold mb-3">MBBS Internship in {data.title.includes('in') ? data.title.split('in')[1].trim() : 'Uttar Pradesh'}</h2>
-            <p className="mb-3">{data.internship.intro}</p>
+            <RichText text={data.internship.intro} className="mb-3" />
             <div className="overflow-x-auto">
               <table className="w-full border">
                 <thead>
@@ -199,7 +200,7 @@ const MBBSinindiadetailpage = ({ data }) => {
             {data.admissionProcess.ug && (
               <div>
                 <h2 className="text-2xl font-bold mb-4">{data.admissionProcess.ug.title}</h2>
-                <p className="mb-4">{data.admissionProcess.ug.intro}</p>
+                <RichText text={data.admissionProcess.ug.intro} className="mb-4" />
                 <div className="space-y-3">
                   <h3 className="font-bold underline">Step-by-Step Admission Process</h3>
                   {data.admissionProcess.ug.steps.map((item, i) => (
@@ -214,7 +215,7 @@ const MBBSinindiadetailpage = ({ data }) => {
             {data.admissionProcess.pg && (
               <div>
                 <h2 className="text-2xl font-bold mb-4">{data.admissionProcess.pg.title}</h2>
-                <p className="mb-4">{data.admissionProcess.pg.intro}</p>
+                <RichText text={data.admissionProcess.pg.intro} className="mb-4" />
                 <div className="space-y-3">
                   <h3 className="font-bold underline">Step-by-Step Admission Process</h3>
                   {data.admissionProcess.pg.steps.map((item, i) => (
@@ -297,7 +298,7 @@ const MBBSinindiadetailpage = ({ data }) => {
             <h2 className="text-2xl font-bold mb-3">Why Choose iExplain Education for {data.title}?</h2>
             <div className="flex gap-4 mb-4 items-center">
               <img src={LOGO_URL} alt="iExplain Education logo" className="w-20" />
-              <p>{data.whyChooseUsIntro}</p>
+              <RichText text={data.whyChooseUsIntro} className="" />
             </div>
             <ul className="space-y-2">
               {data.whyChooseUs.map((item, i) => {
@@ -320,7 +321,7 @@ const MBBSinindiadetailpage = ({ data }) => {
         {/* Updated Heading: Conclusion – MBBS in Uttar Pradesh */}
         <section>
           <h2 className="text-2xl font-bold mb-3">Conclusion – {data.title}</h2>
-          <p className="whitespace-pre-line italic text-gray-600">{data.conclusion}</p>
+          <RichText text={data.conclusion} className="whitespace-pre-line italic text-gray-600" />
         </section>
 
         {/* Updated Heading: FAQ – MBBS in Uttar Pradesh */}
@@ -340,7 +341,7 @@ const MBBSinindiadetailpage = ({ data }) => {
                   <ChevronDown className="flex-shrink-0 text-gray-500 w-4 h-4" />
                 )}
               </button>
-              {openFAQ === i && <div className="p-3 bg-white border-t text-sm leading-relaxed">{faq.answer}</div>}
+              {openFAQ === i && <div className="p-3 bg-white border-t text-sm leading-relaxed"><RichText text={faq.answer} className="" /></div>}
             </div>
           ))}
         </section>

@@ -38,6 +38,9 @@ export const sanitizeRichHtml = (html: string): string => {
   return DOMPurify.sanitize(html, {
     ALLOWED_TAGS: RICH_TEXT_ALLOWED_TAGS,
     ALLOWED_ATTR: RICH_TEXT_ALLOWED_ATTR,
+    // Drop the aria-*/data-* noise Google Docs/Word inject (e.g. aria-level).
+    ALLOW_ARIA_ATTR: false,
+    ALLOW_DATA_ATTR: false,
     // Belt-and-suspenders: these are also excluded by the allowlist above, but
     // FORBID makes intent explicit and drops the wrappers while keeping text.
     FORBID_TAGS: ['font', 'span', 'style', 'script', 'meta', 'link'],

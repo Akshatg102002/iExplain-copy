@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { EntranceExamData } from '../types.ts';
 import ContactForm from './ContactForm.tsx';
 import { useNavigate } from 'react-router-dom';
+import RichText from './RichText.tsx';
 
 interface EntranceExamDetailPageProps {
    data: EntranceExamData;
@@ -61,9 +62,7 @@ const EntranceExamDetailPage: React.FC<EntranceExamDetailPageProps> = ({ data })
                         </p>
                      ))
                      : data.intro && (
-                        <p className="text-gray-600 dark:text-gray-300 text-lg leading-loose font-medium mb-8">
-                           {data.intro}
-                        </p>
+                        <RichText text={data.intro} className="text-gray-600 dark:text-gray-300 text-lg leading-loose font-medium mb-8" />
                      )}
 
                   {data.examParts && (
@@ -445,7 +444,7 @@ const EntranceExamDetailPage: React.FC<EntranceExamDetailPageProps> = ({ data })
                            </button>
                            {openFaq === i && (
                               <div className="p-5 bg-white dark:bg-slate-800 text-gray-600 dark:text-gray-300 text-sm leading-relaxed font-medium">
-                                 {faq.answer}
+                                 <RichText text={faq.answer} className="" />
                               </div>
                            )}
                         </div>

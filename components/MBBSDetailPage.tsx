@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { MBBSDetailData } from "../types";
 import { FaCheckCircle } from "react-icons/fa";
 import { LOGO_URL } from '../data.ts';
+import RichText from './RichText.tsx';
+import { hasHtmlTags } from '../richText.ts';
 
 interface Props {
   data: MBBSDetailData;
@@ -71,7 +73,7 @@ const MBBSDetailPage: React.FC<Props> = ({ data }) => {
           <h2 className="text-2xl font-bold mb-3 text-center">
             {data.title}
           </h2>
-          <p className="text-justify" dangerouslySetInnerHTML={{ __html: introText }} />
+          <RichText text={introText} className="text-justify" />
         </section>
 
         {/* Quick Facts */}
@@ -100,7 +102,7 @@ const MBBSDetailPage: React.FC<Props> = ({ data }) => {
 
           {/* Intro Text */}
           {data?.quickOverview?.introfooter && (
-            <p className="mb-4">{data.quickOverview.introfooter}</p>
+            <RichText text={data.quickOverview.introfooter} className="mb-4" />
           )}
 
           {/* Table */}
@@ -137,31 +139,35 @@ const MBBSDetailPage: React.FC<Props> = ({ data }) => {
           </h2>
 
           <div className="rounded-lg p-5 bg-white">
-            {forIndianStudentsText.split("\n").map((line, i) => {
-              if (!line.trim()) {
-                return <div key={i} className="h-3" />;
-              }
+            {hasHtmlTags(forIndianStudentsText) ? (
+              <RichText text={forIndianStudentsText} className="text-gray-700 leading-relaxed" />
+            ) : (
+              forIndianStudentsText.split("\n").map((line, i) => {
+                if (!line.trim()) {
+                  return <div key={i} className="h-3" />;
+                }
 
-              if (
-                line.includes("Affordable") ||
-                line.includes("Globally") ||
-                line.includes("English") ||
-                line.includes("No donation") ||
-                line.includes("Advanced")
-              ) {
+                if (
+                  line.includes("Affordable") ||
+                  line.includes("Globally") ||
+                  line.includes("English") ||
+                  line.includes("No donation") ||
+                  line.includes("Advanced")
+                ) {
+                  return (
+                    <li key={i} className="ml-5 list-disc text-gray-700">
+                      {line}
+                    </li>
+                  );
+                }
+
                 return (
-                  <li key={i} className="ml-5 list-disc text-gray-700">
+                  <p key={i} className="mb-3 text-gray-700 leading-relaxed">
                     {line}
-                  </li>
+                  </p>
                 );
-              }
-
-              return (
-                <p key={i} className="mb-3 text-gray-700 leading-relaxed">
-                  {line}
-                </p>
-              );
-            })}
+              })
+            )}
           </div>
         </section>
 
@@ -359,14 +365,7 @@ const MBBSDetailPage: React.FC<Props> = ({ data }) => {
             />
 
             {/* Intro Text */}
-            <p className="text-justify">
-              {whyChooseUsIntro.split("\n").map((line: string, i: number) => (
-                <span key={i}>
-                  {line}
-                  <br />
-                </span>
-              ))}
-            </p>
+            <RichText text={whyChooseUsIntro} className="text-justify" />
 
             {/* Clear float */}
             <div className="clear-both"></div>
@@ -424,9 +423,7 @@ const MBBSDetailPage: React.FC<Props> = ({ data }) => {
           </h2>
 
           {/* Main paragraph */}
-          <p className="mb-4 text-justify text-gray-700 leading-relaxed">
-            {data.hostelFacilities.intro}
-          </p>
+          <RichText text={data.hostelFacilities.intro} className="mb-4 text-justify text-gray-700 leading-relaxed" />
 
           <h3 className="text-xl font-bold mb-3">
             Key Hostel Facilities for Students Studying MBBS in {country}
@@ -448,41 +445,39 @@ const MBBSDetailPage: React.FC<Props> = ({ data }) => {
             Career Opportunities after MBBS in {country}
           </h2>
 
-          <p className="mb-4 text-justify text-gray-700 leading-relaxed">
-            {data?.careerOpportunities?.intro}
-          </p>
+          <RichText text={data?.careerOpportunities?.intro} className="mb-4 text-justify text-gray-700 leading-relaxed" />
 
 
           <div className="space-y-3">
 
             <div>
               <strong>Medical Practice in India:</strong>
-              <p>{data.careerOpportunities.practiceInIndia}</p>
+              <RichText text={data.careerOpportunities.practiceInIndia} />
             </div>
 
             <div>
               <strong>Postgraduate Studies:</strong>
-              <p>{data.careerOpportunities.postgraduate}</p>
+              <RichText text={data.careerOpportunities.postgraduate} />
             </div>
 
             <div>
               <strong>Medical Research:</strong>
-              <p>{data.careerOpportunities.research}</p>
+              <RichText text={data.careerOpportunities.research} />
             </div>
 
             <div>
               <strong>Healthcare Administration:</strong>
-              <p>{data.careerOpportunities.administration}</p>
+              <RichText text={data.careerOpportunities.administration} />
             </div>
 
             <div>
               <strong>Medical Teaching:</strong>
-              <p>{data.careerOpportunities.teaching}</p>
+              <RichText text={data.careerOpportunities.teaching} />
             </div>
 
             <div>
               <strong>Practice Abroad:</strong>
-              <p>{data.careerOpportunities.practiceAbroad}</p>
+              <RichText text={data.careerOpportunities.practiceAbroad} />
             </div>
 
           </div>
@@ -505,7 +500,7 @@ const MBBSDetailPage: React.FC<Props> = ({ data }) => {
 
                 {openFAQ === i && (
                   <div className="p-4">
-                    <p>{faq.answer}</p>
+                    <RichText text={faq.answer} className="" />
                   </div>
                 )}
               </div>

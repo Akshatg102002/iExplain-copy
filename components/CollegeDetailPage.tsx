@@ -2,34 +2,11 @@ import React, { useState } from "react";
 import { CollegeDetailData } from "../types";
 import { FaCheckCircle } from "react-icons/fa";
 import { LOGO_URL } from '../data.ts';
-import { sanitizeRichHtml, hasHtmlTags } from '../richText.ts';
+import RichText from './RichText.tsx';
 
 interface Props {
   data: CollegeDetailData;
 }
-
-/**
- * Renders a rich-text field. Sanitized HTML is rendered via dangerouslySetInnerHTML
- * (defense in depth — the stored value is never trusted). Legacy plain-text values
- * (no HTML tags) keep the original newline→paragraph behavior so the seeded pages
- * render unchanged.
- */
-const RichText: React.FC<{ text?: string; className?: string }> = ({
-  text,
-  className = "mb-4 leading-relaxed text-justify",
-}) => {
-  if (!text) return null;
-  if (hasHtmlTags(text)) {
-    return <div className={`rich-content ${className}`} dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(text) }} />;
-  }
-  return (
-    <>
-      {text.split("\n\n").map((para, i) => (
-        <p key={i} className={className}>{para}</p>
-      ))}
-    </>
-  );
-};
 
 const CollegeDetailPage: React.FC<Props> = ({ data }) => {
   const [openFAQ, setOpenFAQ] = useState<number>(-1);
