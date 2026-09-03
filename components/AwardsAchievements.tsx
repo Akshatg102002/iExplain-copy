@@ -4,11 +4,12 @@ const AwardsAchievements: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const certificates = [
-    "https://socialfoundationindia.org/wp-content/uploads/2026/03/C3.jpeg",
-    "https://socialfoundationindia.org/wp-content/uploads/2026/03/C2.jpeg",
-    "https://socialfoundationindia.org/wp-content/uploads/2026/03/C1.jpeg",
-    "https://socialfoundationindia.org/wp-content/uploads/2026/03/C4.jpeg"
+  const certificates: Array<{ type: 'image'; src: string } | { type: 'pdf'; src: string; label: string }> = [
+    { type: 'image', src: "https://socialfoundationindia.org/wp-content/uploads/2026/03/C3.jpeg" },
+    { type: 'image', src: "https://socialfoundationindia.org/wp-content/uploads/2026/03/C2.jpeg" },
+    { type: 'image', src: "https://socialfoundationindia.org/wp-content/uploads/2026/03/C1.jpeg" },
+    { type: 'image', src: "https://socialfoundationindia.org/wp-content/uploads/2026/03/C4.jpeg" },
+    { type: 'pdf', src: "/british-council-certificate.pdf", label: "British Council Certificate" },
   ];
 
   useEffect(() => {
@@ -102,11 +103,30 @@ const AwardsAchievements: React.FC = () => {
                 className="bg-white dark:bg-slate-800 p-4 rounded-[2rem] shadow-sm border border-gray-100 dark:border-slate-700 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 flex flex-col items-center w-full md:w-auto snap-center shrink-0"
               >
                 <div className="w-full aspect-[4/3] rounded-2xl overflow-hidden bg-gray-100 dark:bg-slate-700">
-                  <img
-                    src={cert}
-                    alt={`Certificate ${index + 1}`}
-                    className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
-                  />
+                  {cert.type === 'pdf' ? (
+                    <a
+                      href={cert.src}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full h-full flex flex-col items-center justify-center gap-3 hover:bg-gray-200 dark:hover:bg-slate-600 transition-colors duration-300 p-4"
+                    >
+                      <svg className="w-12 h-12 text-red-500" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM9 13h2v2H9v-2zm0 4h6v-1.5H9V17zm4-8H9V7.5h4V9z"/>
+                      </svg>
+                      <span className="text-sm font-semibold text-gray-700 dark:text-gray-300 text-center">
+                        {cert.label}
+                      </span>
+                      <span className="text-xs text-brand-blue dark:text-blue-400 font-medium">
+                        Click to view →
+                      </span>
+                    </a>
+                  ) : (
+                    <img
+                      src={cert.src}
+                      alt={`Certificate ${index + 1}`}
+                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                    />
+                  )}
                 </div>
               </div>
             ))}

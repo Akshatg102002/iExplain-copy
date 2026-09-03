@@ -32,6 +32,7 @@ import WhoWeAre from './components/WhoWeAre.tsx';
 import AirportDiaries from './components/AirportDiaries.tsx';
 import StudentReviews from './components/StudentReviews.tsx';
 import AwardsAchievements from './components/AwardsAchievements.tsx';
+import PartnerUniversities from './components/PartnerUniversities.tsx';
 import * as Flags from 'country-flag-icons/react/3x2';
 import {
   STUDENT_SERVICES_DATA,
@@ -1107,6 +1108,7 @@ const App: React.FC = () => {
               <Roadmap onBookSession={() => setIsContactModalOpen(true)} />
               <AirportDiaries />
               <KnowYourDestination />
+              <PartnerUniversities />
               <StudentReviews />
               <AwardsAchievements />
               <ExpertCounselorsCTA />
